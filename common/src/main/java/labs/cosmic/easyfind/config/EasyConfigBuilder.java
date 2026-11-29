@@ -7,6 +7,10 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 public class EasyConfigBuilder {
+    private static Component formatEnum(Enum<?> value) {
+        return Component.translatable("easyfind.enum." + value.getDeclaringClass().getSimpleName() + "." + value.name());
+    }
+
     public static Screen init(Screen parent) {
         EasyConfig.HANDLER.load();
         return YetAnotherConfigLib.createBuilder()
@@ -47,14 +51,18 @@ public class EasyConfigBuilder {
                     .name(Component.translatable("easyfind.replaceNeighbor"))
                     .description(OptionDescription.of(Component.translatable("easyfind.replaceNeighbor.desc")))
                     .binding(EasyConfig.ReplaceNeighbor.CURRENT, () -> EasyConfig.replaceNeighbor, newVal -> EasyConfig.replaceNeighbor = newVal)
-                    .controller(opt -> EnumControllerBuilder.create(opt).enumClass(EasyConfig.ReplaceNeighbor.class))
+                    .controller(opt -> EnumControllerBuilder.create(opt)
+                        .enumClass(EasyConfig.ReplaceNeighbor.class)
+                        .formatValue(EasyConfigBuilder::formatEnum))
                     .build())
 
                 .option(Option.<EasyConfig.KeepScreen>createBuilder()
                     .name(Component.translatable("easyfind.keepScreenOn"))
                     .description(OptionDescription.of(Component.translatable("easyfind.keepScreenOn.desc")))
                     .binding(EasyConfig.KeepScreen.SHIFT, () -> EasyConfig.keepScreenOn, newVal -> EasyConfig.keepScreenOn = newVal)
-                    .controller(opt -> EnumControllerBuilder.create(opt).enumClass(EasyConfig.KeepScreen.class))
+                    .controller(opt -> EnumControllerBuilder.create(opt)
+                        .enumClass(EasyConfig.KeepScreen.class)
+                        .formatValue(EasyConfigBuilder::formatEnum))
                     .build())
 
                 .option(Option.<Boolean>createBuilder()

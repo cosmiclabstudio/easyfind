@@ -3,42 +3,27 @@ package labs.cosmic.easyfind.utils;
 import com.google.common.collect.EvictingQueue;
 import net.minecraft.world.item.Item;
 
-import java.util.LinkedList;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Queue;
-import java.util.Stack;
 
 public class ItemHistory {
-    private final Queue<Item> internalStack;
-    private final int maxSize;
+    private final Queue<Item> history;
 
     public ItemHistory(int maxSize) {
-        this.internalStack = EvictingQueue.create(maxSize);
-        this.maxSize = maxSize;
+        this.history = EvictingQueue.create(maxSize);
     }
 
     public void push(Item element) {
-        internalStack.remove(element);
-
-        if (internalStack.size() >= maxSize) {
-            internalStack.remove();
-        }
-        internalStack.add(element);
+        // move to most recent
+        history.remove(element);
+        history.add(element);
     }
 
+    // most recent first
     public Queue<Item> getItemHistory() {
-        Stack<Item> stack = new Stack<>();
-        Queue<Item> reversedQueue = new LinkedList<>(internalStack);
-
-        // Move elements from queue to stack
-        while (!reversedQueue.isEmpty()) {
-            stack.push(reversedQueue.poll());
-        }
-
-        // Move elements from stack to new queue (reversed order)
-        while (!stack.isEmpty()) {
-            reversedQueue.offer(stack.pop());
-        }
-
-        return reversedQueue;
+        Deque<Item> reversed = new ArrayDeque<>();
+        history.forEach(reversed::addFirst);
+        return reversed;
     }
 }

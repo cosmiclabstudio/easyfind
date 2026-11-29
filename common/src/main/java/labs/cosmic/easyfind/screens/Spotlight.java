@@ -14,7 +14,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.Queue;
 
@@ -26,7 +25,6 @@ public class Spotlight extends Screen {
     private ResultListWidget resultListWidget;
     private String prevQuery;
     private Item lastClickItemEntry;
-    private boolean isShiftDown = false;
     private long lastClickTime;
     private static Minecraft client;
 
@@ -83,20 +81,26 @@ public class Spotlight extends Screen {
         super.addRenderableWidget(this.searchboxWidget);
         super.addRenderableWidget(this.resultListWidget);
 
-        // attempt to focus on the searchbox by simulate a tab key
-        // this didn't happen on yarn mapping, so this is more of a workaround.
-        this.keyPressed(GLFW.GLFW_KEY_TAB, 0, 0);
+        // refresh results after resize
+        this.prevQuery = null;
+        this.setInitialFocus(this.searchboxWidget);
     }
 
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         //? if =1.20.1 {
         if (EasyConfig.darkenBG) this.renderBackground(context);
-        //?} elif >=1.21.1 && <1.21.5 {
-        /*if (EasyConfig.darkenBG) this.renderBackground(context, mouseX, mouseY, delta);
-        *///?}
+        //?}
         super.render(context, mouseX, mouseY, delta);
     }
+
+    // vanilla draws the background on 1.21+
+    //? if >=1.21.1 {
+    /*@Override
+    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        if (EasyConfig.darkenBG) super.renderBackground(context, mouseX, mouseY, delta);
+    }
+    *///?}
 
     @Override
     public void tick() {
@@ -174,12 +178,6 @@ public class Spotlight extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        this.isShiftDown = (modifiers & GLFW.GLFW_MOD_SHIFT) == GLFW.GLFW_MOD_SHIFT;
-        return super.keyPressed(keyCode, scanCode, modifiers);
-    }
-
-    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (this.resultListWidget.isMouseOver(mouseX, mouseY)
             && this.entryClickHandler(mouseY, button)) {
@@ -192,7 +190,8 @@ public class Spotlight extends Screen {
     public void giveItem(Item item) {
         InventoryHandler.giveItem(item);
         if (EasyConfig.saveHistory) addToHistory(item);
-        this.onClose();
+        boolean keepOpen = EasyConfig.keepScreenOn == EasyConfig.KeepScreen.SHIFT && Screen.hasShiftDown();
+        if (!keepOpen) this.onClose();
     }
 
     public void updateResults() {
@@ -215,11 +214,4 @@ public class Spotlight extends Screen {
         this.itemHistory.push(item);
     }
 
-    @Override
-    public void onClose() {
-        if (EasyConfig.keepScreenOn == EasyConfig.KeepScreen.SHIFT) {
-            if (this.isShiftDown) return;
-        }
-        super.onClose();
-    }
 }

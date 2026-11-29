@@ -6,7 +6,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.navigation.ScreenDirection;
-import net.minecraft.client.gui.screens.inventory.CreativeInventoryListener;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 import java.awt.*;
@@ -43,15 +42,6 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
         this.setRenderBackground(false);
         this.setRenderTopAndBottom(false);
         //?}
-
-        assert client.player != null;
-        //? if <1.21.5 {
-        if (client.gameMode.hasInfiniteItems()) {
-        //?} elif >=1.21.5 {
-        /*if (client.player.hasInfiniteMaterials()) {
-        *///?}
-            client.player.inventoryMenu.addSlotListener(new CreativeInventoryListener(this.minecraft));
-        }
     }
 
     public void selectNextEntryInDirection(final ScreenDirection direction) {

@@ -9,8 +9,6 @@
   "efs.cosmetics": "Cosmetic",
   "efs.behaviour": "Behaviour",
 
-  "easyfind.title": "EasyFind Configuration",
-
   "easyfind.showDescription": "Show item description",
   "easyfind.showDescription.desc": "Displays additional information about items in the search interface",
 
@@ -26,10 +24,10 @@
   "easyfind.saveHistory": "Save history of given items",
   "easyfind.saveHistory.desc": "Keeps track of previously selected items for quick access and suggestions",
 
-  "easyfind.keepScreenOn": "Do not close after picked an item",
-  "easyfind.keepScreenOn.desc": "Controls when the search screen closes after selecting an item",
-  "easyfind.enum.KeepScreen.SHIFT": "Shift Only",
-  "easyfind.enum.KeepScreen.ALWAYS": "Always Close",
+  "easyfind.keepScreenOn": "Close search after giving an item",
+  "easyfind.keepScreenOn.desc": "Controls whether the search screen closes after giving an item. With \"Unless Shift is held\", hold Shift to keep it open",
+  "easyfind.enum.KeepScreen.SHIFT": "Unless Shift is held",
+  "easyfind.enum.KeepScreen.ALWAYS": "Always",
 
   "easyfind.replaceNeighbor": "When hotbar is full, what slot to replace",
   "easyfind.replaceNeighbor.desc": "Determines which slot to replace when your hotbar is full and you select a new item",
@@ -41,5 +39,5 @@
   "easyfind.forcedReplace.desc": "Always replaces the currently selected hotbar slot, even if it contains items",
 
   "easyfind.ignoreExisting": "Ignore existing item (duplicate)",
-  "easyfind.ignoreExisting.desc": "Prevents adding items that already exist in your inventory to avoid duplicates"
+  "easyfind.ignoreExisting.desc": "When off, selects the hotbar slot that already holds the item. When on, always gives a new copy"
 }

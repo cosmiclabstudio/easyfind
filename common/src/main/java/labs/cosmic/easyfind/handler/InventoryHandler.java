@@ -69,7 +69,7 @@ public class InventoryHandler {
     private static int getSlot() {
         //? if <1.21.5 {
         return inventory.selected;
-        //?} elif >1.21.5 {
+        //?} elif >=1.21.5 {
         /*return inventory.getSelectedSlot();
         *///?}
     }
@@ -77,7 +77,7 @@ public class InventoryHandler {
     private static void setSlot(int slot) {
         //? if <1.21.5 {
         inventory.selected = slot;
-        //?} elif >1.21.5 {
+        //?} elif >=1.21.5 {
         /*inventory.setSelectedSlot(slot);
         *///?}
     }
