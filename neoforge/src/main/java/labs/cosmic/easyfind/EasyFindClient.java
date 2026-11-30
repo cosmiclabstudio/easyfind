@@ -1,0 +1,65 @@
+package labs.cosmic.easyfind;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import labs.cosmic.easyfind.config.EasyConfigBuilder;
+import labs.cosmic.easyfind.screens.Spotlight;
+import labs.cosmic.easyfind.utils.ItemHistory;
+import labs.cosmic.easyfind.utils.RegistryProvider;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.common.NeoForge;
+import org.lwjgl.glfw.GLFW;
+
+public class EasyFindClient {
+    private static final ItemHistory itemHistory = new ItemHistory(10);
+    private static KeyMapping searchKey;
+
+    public static void init(IEventBus modEventBus, ModContainer container) {
+        container.registerExtensionPoint(
+            IConfigScreenFactory.class,
+            (IConfigScreenFactory) (mod, parent) -> EasyConfigBuilder.init(parent)
+        );
+
+        modEventBus.addListener(EasyFindClient::registerKeyMappings);
+        NeoForge.EVENT_BUS.addListener(EasyFindClient::onClientTick);
+        // refresh registry per world (#15)
+        NeoForge.EVENT_BUS.addListener(EasyFindClient::onLoggingIn);
+        NeoForge.EVENT_BUS.addListener(EasyFindClient::onLoggingOut);
+    }
+
+    private static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        RegistryProvider.invalidate();
+    }
+
+    private static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        RegistryProvider.invalidate();
+    }
+
+    private static void registerKeyMappings(RegisterKeyMappingsEvent event) {
+        searchKey = new KeyMapping(
+            "efs.spotlight",
+            KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_GRAVE_ACCENT,
+            "efs.category"
+        );
+        event.register(searchKey);
+    }
+
+    private static void onClientTick(ClientTickEvent.Post event) {
+        if (searchKey == null) return;
+        Minecraft client = Minecraft.getInstance();
+        while (searchKey.consumeClick()) {
+            if (client.player != null && client.player.isCreative()) {
+                client.setScreen(new Spotlight(itemHistory));
+            }
+        }
+    }
+}
