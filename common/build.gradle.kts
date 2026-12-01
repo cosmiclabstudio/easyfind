@@ -1,19 +1,10 @@
 plugins {
     id("multiloader-common")
     id("fabric-loom") version "1.11-SNAPSHOT"
-    kotlin("jvm") version "2.2.0"
-    id("com.google.devtools.ksp") version "2.2.0-2.0.2"
-    id("dev.kikugie.fletching-table.fabric") version "0.1.0-alpha.14"
 }
 
 stonecutter {
 
-}
-
-fletchingTable {
-    j52j.register("main") {
-        extension("json", "**/*.json5")
-    }
 }
 
 loom {

@@ -1,9 +1,6 @@
 plugins {
     `multiloader-loader`
     id("net.neoforged.moddev") version "2.0.107"
-    kotlin("jvm") version "2.2.0"
-    id("com.google.devtools.ksp") version "2.2.0-2.0.2"
-    id("dev.kikugie.fletching-table.neoforge") version "0.1.0-alpha.13"
 }
 
 neoForge {
@@ -16,7 +13,7 @@ dependencies {
     implementation("dev.isxander:yet-another-config-lib:${commonMod.dep("yacl")}-neoforge")
     implementation("me.xdrop:fuzzywuzzy:1.4.0")
     jarJar("me.xdrop:fuzzywuzzy:1.4.0")
-    runtimeOnly("me.xdrop:fuzzywuzzy:1.4.0")
+    "additionalRuntimeClasspath"("me.xdrop:fuzzywuzzy:1.4.0")
 }
 
 neoForge {
