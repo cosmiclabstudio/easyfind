@@ -6,7 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.ObjectSelectionList;
-import net.minecraft.client.resources.language.I18n;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -35,13 +35,24 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
         return this.item;
     }
 
+    //? if >=1.21.9 {
+    /*@Override
+    public void renderContent(GuiGraphics context, int mouseX, int mouseY, boolean hovered, float tickDelta) {
+        this.draw(context, this.getContentX(), this.getContentY());
+    }
+    *///?} else {
     @Override
     public void render(GuiGraphics context, int index, int y, int x, int entryWidth, int entryHeight, int mouseX, int mouseY, boolean hovered, float tickDelta) {
+        this.draw(context, x, y);
+    }
+    //?}
+
+    private void draw(GuiGraphics context, int x, int y) {
         final Component text;
         final ItemStack itemStack = new ItemStack(this.item);
         final Rarity rarity = itemStack.getRarity();
         final String descKey = item.getDescriptionId() + ".desc";
-        final boolean hasDescription = I18n.exists(descKey);
+        final boolean hasDescription = Language.getInstance().has(descKey);
         Component meta = Component.translatable(descKey).withStyle(ChatFormatting.GRAY);
         if (isEnabled) {
             ChatFormatting color = EasyConfig.coloredRarity ?

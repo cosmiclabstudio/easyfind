@@ -15,7 +15,6 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModLoadingContext;
-import org.lwjgl.glfw.GLFW;
 
 @SuppressWarnings({"deprecation", "removal"})
 public class EasyFindClient {
@@ -46,11 +45,10 @@ public class EasyFindClient {
     private static void registerKeyMappings(RegisterKeyMappingsEvent event) {
         searchKey = new KeyMapping(
             "efs.spotlight",
-            KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_GRAVE_ACCENT,
+            InputConstants.KEY_GRAVE,
             "efs.category"
         );
+        searchKey.setKeyConflictContext(KeyConflictContext.IN_GAME);
         event.register(searchKey);
     }
 
@@ -59,7 +57,7 @@ public class EasyFindClient {
         Minecraft client = Minecraft.getInstance();
         while (searchKey.consumeClick()) {
             if (client.player != null && client.player.isCreative()) {
-                client.setScreen(new Spotlight(itemHistory));
+                Spotlight.open(itemHistory);
             }
         }
     }

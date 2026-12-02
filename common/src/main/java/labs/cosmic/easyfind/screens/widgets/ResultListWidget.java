@@ -1,14 +1,19 @@
 package labs.cosmic.easyfind.screens.widgets;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import labs.cosmic.easyfind.screens.Spotlight;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.navigation.ScreenDirection;
+//? if >=1.21.9 {
+/*import net.minecraft.client.input.KeyEvent;
+*///?}
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 import java.awt.*;
+import java.util.Collection;
+import java.util.Set;
 //? if >=1.21.1 {
 /*import com.mojang.blaze3d.systems.RenderSystem;
 *///?}
@@ -19,6 +24,7 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
     final private Font font;
     final private int left;
     final private int top;
+    private static final int SELECTION_BORDER = 0xFFFFFFFF;
 
 
     public ResultListWidget(Spotlight screen,
@@ -42,6 +48,11 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
         this.setRenderBackground(false);
         this.setRenderTopAndBottom(false);
         //?}
+    }
+
+    // children() is read-only on 1.21.9+
+    public void setResults(Collection<ResultWidget> results) {
+        this.replaceEntries(results);
     }
 
     public void selectNextEntryInDirection(final ScreenDirection direction) {
@@ -68,8 +79,25 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
 
     @Override
     public int getRowWidth() {
+        //? if >=1.21.9 {
+        /*return this.entryWidth - 4;
+        *///?} else {
         return this.entryWidth;
+        //?}
     }
+
+    // white highlight like 1.21.1, clear of the scrollbar
+    //? if >=1.21.9 {
+    /*@Override
+    protected void renderSelection(GuiGraphics context, ResultWidget entry, int color) {
+        int x0 = this.getX() + 2;
+        int x1 = this.getX() + this.width - this.scrollbarInset();
+        int y0 = entry.getY();
+        int y1 = entry.getY() + entry.getHeight();
+        context.fill(x0, y0, x1, y1, SELECTION_BORDER);
+        context.fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, 0xFF000000);
+    }
+    *///?}
 
     @Override
         //? if <1.21.5 {
@@ -77,7 +105,13 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
         //?} elif >=1.21.5 {
     /*protected int scrollBarX() {
         *///?}
-        return this.getRowRight() - /*? =1.20.1 {*/ 8 /*?} >=1.21.1 {*/ /*9 *//*?}*/;
+        //? if >=1.21.9 {
+        /*return this.getX() + this.width - 7;
+        *///?} elif >=1.21.1 {
+        /*return this.getRowRight() - 9;
+        *///?} else {
+        return this.getRowRight() - 8;
+        //?}
     }
 
     @Override
@@ -119,6 +153,8 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
         *///?}
     }
 
+    // 1.21.9+ positions entries on its own
+    //? if <1.21.9 {
     @Override
     protected void renderItem(GuiGraphics context, int mouseX, int mouseY, float delta, int index, int x, int y, int entryWidth, int entryHeight) {
         super.renderItem(context, mouseX, mouseY, delta, index, this.left + 4, y, entryWidth, entryHeight);
@@ -127,37 +163,43 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
     @Override
     protected void renderSelection(GuiGraphics context, int y, int entryWidth, int entryHeight, int borderColor, int fillColor) {
         int i = this.left + (this.width - entryWidth) / 2 + 2;
-        //? if =1.20.1 {
-        int j = this.left + (this.width + entryWidth) / 2 - ((this.getMaxScroll() > 0) ? 8 : 2);
-        //?} elif <1.21.5 {
-        /*int j = this.left + (this.width + entryWidth) / 2 - ((this.getMaxScroll() > 0) ? 9 : 2);
-        *///?} elif >=1.21.5 {
-        /*int j = this.left + (this.width + entryWidth) / 2 - ((this.maxScrollAmount() > 0) ? 9 : 2);
-        *///?}
+        int j = this.left + (this.width + entryWidth) / 2 - this.scrollbarInset();
 
-        context.fill(i, y - 2, j, y + entryHeight + 2, borderColor);
+        context.fill(i, y - 2, j, y + entryHeight + 2, SELECTION_BORDER);
         context.fill(i + 1, y - 1, j - 1, y + entryHeight + 1, fillColor);
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        return super.mouseClicked(mouseX, mouseY, button);
+    private ResultWidget entryAtRow(final double scroll, final double mouseY) {
+        int entryY = (int) (mouseY - this.top) - this.headerHeight + (int) scroll - 2;
+        if (entryY < 0) return null;
+        int n = entryY / this.itemHeight;
+        return n < this.children().size() ? this.children().get(n) : null;
+    }
+    //?}
+
+    private int scrollbarInset() {
+        //? if >=1.21.5 {
+        /*boolean scrollable = this.maxScrollAmount() > 0;
+        *///?} else {
+        boolean scrollable = this.getMaxScroll() > 0;
+        //?}
+        //? if =1.20.1 {
+        int scrollbarWidth = 8;
+        //?} else {
+        /*int scrollbarWidth = 9;
+        *///?}
+        return scrollable ? scrollbarWidth : 2;
     }
 
     // mouse click helper
-    public int getEntryY(final double mouseY) {
-        return (int) (mouseY - this.top) - this.headerHeight + (int) /*? <1.21.5 {*/ this.getScrollAmount() /*?} >=1.21.5 {*/ /*this.scrollAmount() *//*?}*/ - 2;
-    }
-
-    public int getEntryHeight() {
-        return this.itemHeight;
-    }
-
-    public ResultWidget at(final int n) {
-        if (n < 0 || n >= this.children().size()) {
-            return null;
-        }
-        return this.children().get(n);
+    public ResultWidget entryAt(final double mouseX, final double mouseY) {
+        //? if >=1.21.9 {
+        /*return this.getEntryAtPosition(mouseX, mouseY);
+        *///?} elif >=1.21.5 {
+        /*return this.entryAtRow(this.scrollAmount(), mouseY);
+        *///?} else {
+        return this.entryAtRow(this.getScrollAmount(), mouseY);
+        //?}
     }
 
     public boolean isMouseOver(final double mouseX, final double mouseY) {
@@ -168,9 +210,22 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
         return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height;
     }
 
+    //? if >=1.21.9 {
+    /*@Override
+    public boolean keyPressed(KeyEvent event) {
+        if (this.handleKey(event.key(), () -> spotlight.getSearchboxWidget().keyPressed(event))) return true;
+        return super.keyPressed(event);
+    }
+    *///?} else {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ENTER) {
+        if (this.handleKey(keyCode, () -> spotlight.getSearchboxWidget().keyPressed(keyCode, 0, 0))) return true;
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+    //?}
+
+    private boolean handleKey(int keyCode, Runnable typeIntoSearchbox) {
+        if (keyCode == InputConstants.KEY_RETURN) {
             ResultWidget selected = this.getSelected();
             if (selected != null) {
                 spotlight.giveItem(selected.getItem());
@@ -178,18 +233,17 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
             }
         }
 
-        if (keyCode == GLFW.GLFW_KEY_BACKSPACE || isPrintableSymbol(keyCode)) {
+        if (keyCode == InputConstants.KEY_BACKSPACE || isPrintableSymbol(keyCode)) {
             SearchboxWidget searchbox = spotlight.getSearchboxWidget();
             spotlight.setFocused(searchbox);
-            if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            if (keyCode == InputConstants.KEY_BACKSPACE) {
                 searchbox.moveCursorToEnd(/*? >1.21 {*//*false*//*?}*/);
                 searchbox.setHighlightPos(0);
-            } else if (isPrintableSymbol(keyCode)) {
-                searchbox.keyPressed(keyCode, 0, 0);
+            } else {
+                typeIntoSearchbox.run();
             }
         }
-
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return false;
     }
 
     @Override
@@ -197,11 +251,18 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
         super.setFocused(false);
     }
 
+    // no raw ranges, 26.3+ uses sdl key codes where 0 comes after 9
+    private static final Set<Integer> SYMBOLS = Set.of(
+        InputConstants.KEY_SPACE, InputConstants.KEY_0, InputConstants.KEY_NUMPAD0,
+        InputConstants.KEY_COMMA, InputConstants.KEY_MINUS, InputConstants.KEY_PERIOD, InputConstants.KEY_SLASH,
+        InputConstants.KEY_SEMICOLON, InputConstants.KEY_EQUALS, InputConstants.KEY_APOSTROPHE, InputConstants.KEY_GRAVE,
+        InputConstants.KEY_LBRACKET, InputConstants.KEY_RBRACKET, InputConstants.KEY_BACKSLASH
+    );
+
     private boolean isPrintableSymbol(int keyCode) {
-        if (keyCode == GLFW.GLFW_KEY_SPACE) return true;
-        if (keyCode >= GLFW.GLFW_KEY_0 && keyCode <= GLFW.GLFW_KEY_9) return true;
-        if (keyCode >= GLFW.GLFW_KEY_A && keyCode <= GLFW.GLFW_KEY_Z) return true;
-        if (keyCode >= GLFW.GLFW_KEY_KP_0 && keyCode <= GLFW.GLFW_KEY_KP_9) return true;
-        return (keyCode >= 44 && keyCode <= 57) || (keyCode >= 59 && keyCode <= 93) || (keyCode >= 96 && keyCode <= 122);
+        return SYMBOLS.contains(keyCode)
+            || (keyCode >= InputConstants.KEY_A && keyCode <= InputConstants.KEY_Z)
+            || (keyCode >= InputConstants.KEY_1 && keyCode <= InputConstants.KEY_9)
+            || (keyCode >= InputConstants.KEY_NUMPAD1 && keyCode <= InputConstants.KEY_NUMPAD9);
     }
 }

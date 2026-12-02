@@ -31,6 +31,14 @@ public class SearchHandler {
             .toList();
     }
 
+    private static String namespace(Item item) {
+        //? if >=1.21.11 {
+        /*return item.builtInRegistryHolder().key().identifier().getNamespace();
+        *///?} else {
+        return item.builtInRegistryHolder().key().location().getNamespace();
+        //?}
+    }
+
     // Helper for a single search query (mod/tag/search terms), returns scored results
     private List<BoundExtractedResult<Item>> searchSingleQueryScored(String query) {
         String[] words = query.split("\\s+");
@@ -51,8 +59,7 @@ public class SearchHandler {
         String filteredQuery = String.join(" ", searchTerms);
         List<Item> modFilteredItems = RegistryProvider.getItems().stream()
             .filter(item -> modNames.isEmpty() || modNames.stream().anyMatch(mod -> {
-                var key = item.builtInRegistryHolder().key().location();
-                return key.getNamespace().startsWith(mod);
+                return namespace(item).startsWith(mod);
             }))
             .toList();
         List<Item> tagFilteredItems = modFilteredItems.stream()

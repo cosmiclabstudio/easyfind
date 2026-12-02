@@ -1,11 +1,11 @@
 package labs.cosmic.easyfind.utils;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import org.apache.commons.lang3.ArrayUtils;
-import org.lwjgl.glfw.GLFW;
 
 public enum SearchResult {
     EXECUTE(new int[]{
-        GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER});
+        InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER});
 
     private final int[] keyCodes;
 

@@ -7,14 +7,23 @@ import labs.cosmic.easyfind.screens.widgets.ResultListWidget;
 import labs.cosmic.easyfind.screens.widgets.ResultWidget;
 import labs.cosmic.easyfind.screens.widgets.SearchboxWidget;
 import labs.cosmic.easyfind.utils.ItemHistory;
+//? if >=1.21.11 {
+/*import net.minecraft.util.Util;
+*///?} else {
 import net.minecraft.Util;
+//?}
 import net.minecraft.client.Minecraft;
+//? if >=1.21.9 {
+/*import net.minecraft.client.input.MouseButtonEvent;
+*///?}
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Queue;
 
 public class Spotlight extends Screen {
@@ -33,6 +42,14 @@ public class Spotlight extends Screen {
         this.itemHistory = itemHistory;
         this.searchManager = new SearchHandler();
         client = Minecraft.getInstance();
+    }
+
+    public static void open(ItemHistory itemHistory) {
+        //? if >=26.2 {
+        /*Minecraft.getInstance().gui.setScreen(new Spotlight(itemHistory));
+        *///?} else {
+        Minecraft.getInstance().setScreen(new Spotlight(itemHistory));
+        //?}
     }
 
     @Override
@@ -116,28 +133,24 @@ public class Spotlight extends Screen {
             return;
         }
         this.prevQuery = query;
-        this.resultListWidget.children().clear();
 
+        List<ResultWidget> results = new ArrayList<>();
         if (query.isEmpty()) {
-            if (!EasyConfig.saveHistory) return;
-            this.itemHistory.getItemHistory().forEach(this::addToResult);
+            if (EasyConfig.saveHistory) this.itemHistory.getItemHistory().forEach(item -> addToResult(results, item));
         } else {
-            searchManager.search(query).forEach(this::addToResult);
+            searchManager.search(query).forEach(item -> addToResult(results, item));
         }
 
-        if (!resultListWidget.children().isEmpty()) {
-            resultListWidget.setSelected(resultListWidget.children().get(0));
-        } else {
-            resultListWidget.setSelected(null);
-        }
+        resultListWidget.setResults(results);
+        resultListWidget.setSelected(results.isEmpty() ? null : results.get(0));
         resultListWidget.setScrollAmount(0);
     }
 
-    private void addToResult(Item item) {
+    private void addToResult(List<ResultWidget> results, Item item) {
         assert client.player != null;
         boolean hasFeature = client.player.connection.isFeatureEnabled(item.requiredFeatures());
         if (!hasFeature && !EasyConfig.showDisabledItem) return;
-        resultListWidget.children().add(new ResultWidget(item, hasFeature));
+        results.add(new ResultWidget(item, hasFeature));
     }
 
     private void selectEntry(final ResultWidget entry) {
@@ -147,15 +160,11 @@ public class Spotlight extends Screen {
         }
     }
 
-    private boolean entryClickHandler(final double mouseY, final int button) {
+    private boolean entryClickHandler(final double mouseX, final double mouseY, final int button) {
         // entry select
-        final int entryY = this.resultListWidget.getEntryY(mouseY);
-        if (entryY >= 0) {
-            final int entryIndex = entryY / this.resultListWidget.getEntryHeight();
-            final ResultWidget entry = this.resultListWidget.at(entryIndex);
-            if (entry != null) {
-                this.selectEntry(entry);
-            }
+        final ResultWidget entry = this.resultListWidget.entryAt(mouseX, mouseY);
+        if (entry != null) {
+            this.selectEntry(entry);
         }
 
         // double click exec
@@ -177,21 +186,40 @@ public class Spotlight extends Screen {
         return false;
     }
 
+    //? if >=1.21.9 {
+    /*@Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (this.resultListWidget.isMouseOver(event.x(), event.y())
+            && this.entryClickHandler(event.x(), event.y(), event.button())) {
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+    *///?} else {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (this.resultListWidget.isMouseOver(mouseX, mouseY)
-            && this.entryClickHandler(mouseY, button)) {
+            && this.entryClickHandler(mouseX, mouseY, button)) {
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
+    //?}
 
     // TODO: Configurable, also refactor this.
     public void giveItem(Item item) {
         InventoryHandler.giveItem(item);
         if (EasyConfig.saveHistory) addToHistory(item);
-        boolean keepOpen = EasyConfig.keepScreenOn == EasyConfig.KeepScreen.SHIFT && Screen.hasShiftDown();
+        boolean keepOpen = EasyConfig.keepScreenOn == EasyConfig.KeepScreen.SHIFT && shiftDown();
         if (!keepOpen) this.onClose();
+    }
+
+    private static boolean shiftDown() {
+        //? if >=1.21.9 {
+        /*return Minecraft.getInstance().hasShiftDown();
+        *///?} else {
+        return Screen.hasShiftDown();
+        //?}
     }
 
     public void updateResults() {
