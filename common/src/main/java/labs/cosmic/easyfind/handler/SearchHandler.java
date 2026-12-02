@@ -16,8 +16,14 @@ import java.util.Map;
 public class SearchHandler {
     private static final int LIMIT = 50;
     private static final int FUZZY_CUTOFF = 75;
+    private static final int MIN_FUZZY_LENGTH = 4;
 
     private record Result(Item item, int score, String name) {}
+    private record Entry(Item item, String name, String lowerName, String[] nameWords, String idText, String[] idWords) {}
+
+    private static List<Entry> cachedEntries;
+    private static List<Item> cachedItems;
+    private static Language cachedLanguage;
 
     // same score: blocks first, then shorter names
     private static final Comparator<Result> RANKING = Comparator
@@ -60,35 +66,37 @@ public class SearchHandler {
         String text = String.join(" ", terms);
 
         List<Result> results = new ArrayList<>();
-        for (Item item : RegistryProvider.getItems()) {
+        for (Entry entry : entries()) {
+            Item item = entry.item();
             if (!modNames.isEmpty() && modNames.stream().noneMatch(mod -> namespace(item).startsWith(mod))) continue;
             if (!tagNames.isEmpty() && tagNames.stream().noneMatch(tag -> hasTag(item, tag))) continue;
 
-            String name = displayName(item);
-            int score = text.isEmpty()
-                ? 1 // only @mod / #tag filters
-                : Math.max(score(text, terms, name), score(text, terms, path(item).replace('_', ' ')));
-            if (score > 0) results.add(new Result(item, score, name));
+            int score = text.isEmpty() ? 1 : score(text, terms, entry); // 1 = only @mod / #tag filters
+            if (score > 0) results.add(new Result(item, score, entry.name()));
         }
         return results;
     }
 
     // higher is better, 0 means no match
-    private static int score(String query, List<String> terms, String candidate) {
-        String name = candidate.toLowerCase(Locale.ROOT);
+    private static int score(String query, List<String> terms, Entry entry) {
+        int score = Math.max(
+            textScore(query, terms, entry.lowerName(), entry.nameWords()),
+            textScore(query, terms, entry.idText(), entry.idWords()));
+        if (score > 0 || query.length() < MIN_FUZZY_LENGTH) return score;
+
+        // typos, name only
+        int ratio = FuzzySearch.ratio(query, entry.lowerName());
+        return ratio >= FUZZY_CUTOFF ? ratio * 5 : 0;
+    }
+
+    private static int textScore(String query, List<String> terms, String name, String[] words) {
         if (name.equals(query)) return 1000;
         if (name.startsWith(query)) return 900;
-
-        String[] words = name.split("[\\s_\\-]+");
-        for (String word : words) {
-            if (word.startsWith(query)) return 800;
-        }
+        if (anyStartsWith(words, query)) return 800;
         if (terms.size() > 1 && terms.stream().allMatch(term -> anyStartsWith(words, term))) return 750;
         if (name.contains(query)) return 700;
         if (terms.size() > 1 && terms.stream().allMatch(name::contains)) return 650;
-
-        int ratio = FuzzySearch.weightedRatio(query, name);
-        return ratio >= FUZZY_CUTOFF ? ratio * 5 : 0;
+        return 0;
     }
 
     private static boolean anyStartsWith(String[] words, String prefix) {
@@ -98,8 +106,23 @@ public class SearchHandler {
         return false;
     }
 
-    private static String displayName(Item item) {
-        return Language.getInstance().getOrDefault(item.getDescriptionId());
+    // rebuilt when the item list or language changes
+    private static List<Entry> entries() {
+        List<Item> items = RegistryProvider.getItems();
+        Language language = Language.getInstance();
+        if (cachedEntries == null || cachedItems != items || cachedLanguage != language) {
+            List<Entry> entries = new ArrayList<>(items.size());
+            for (Item item : items) {
+                String name = language.getOrDefault(item.getDescriptionId());
+                String lowerName = name.toLowerCase(Locale.ROOT);
+                String idText = path(item).replace('_', ' ');
+                entries.add(new Entry(item, name, lowerName, lowerName.split("[\\s_\\-]+"), idText, idText.split(" ")));
+            }
+            cachedEntries = entries;
+            cachedItems = items;
+            cachedLanguage = language;
+        }
+        return cachedEntries;
     }
 
     private static boolean hasTag(Item item, String tag) {

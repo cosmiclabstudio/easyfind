@@ -18,12 +18,30 @@ import java.awt.*;
 public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
     private final Font font;
     private final Item item;
-    private final boolean isEnabled;
+    private final ItemStack itemStack;
+    private final Component text;
+    private final Component meta;
+    private final boolean showMeta;
 
+    // built once, not every frame
     public ResultWidget(final Item item, boolean isEnabled) {
         this.font = Minecraft.getInstance().font;
         this.item = item;
-        this.isEnabled = isEnabled;
+        this.itemStack = new ItemStack(item);
+
+        final String descKey = item.getDescriptionId() + ".desc";
+        if (isEnabled) {
+            final Rarity rarity = itemStack.getRarity();
+            ChatFormatting color = EasyConfig.coloredRarity ?
+                /*? =1.20.1 {*/ rarity.color /*?} >=1.21.1 {*/ /*rarity.color() *//*?}*/
+                : ChatFormatting.WHITE;
+            this.text = Component.translatable(item.getDescriptionId()).withStyle(color);
+            this.meta = Component.translatable(descKey).withStyle(ChatFormatting.GRAY);
+        } else {
+            this.text = Component.translatable(item.getDescriptionId()).withStyle(ChatFormatting.STRIKETHROUGH, ChatFormatting.GRAY);
+            this.meta = Component.translatable("item.disabled").withStyle(ChatFormatting.RED);
+        }
+        this.showMeta = EasyConfig.showDescription && (!isEnabled || Language.getInstance().has(descKey));
     }
 
     @Override
@@ -48,28 +66,12 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
     //?}
 
     private void draw(GuiGraphics context, int x, int y) {
-        final Component text;
-        final ItemStack itemStack = new ItemStack(this.item);
-        final Rarity rarity = itemStack.getRarity();
-        final String descKey = item.getDescriptionId() + ".desc";
-        final boolean hasDescription = Language.getInstance().has(descKey);
-        Component meta = Component.translatable(descKey).withStyle(ChatFormatting.GRAY);
-        if (isEnabled) {
-            ChatFormatting color = EasyConfig.coloredRarity ?
-                /*? =1.20.1 {*/ rarity.color /*?} >=1.21.1 {*/ /*rarity.color() *//*?}*/
-                : ChatFormatting.WHITE;
-            text = Component.translatable(item.getDescriptionId()).withStyle(color);
+        context.renderItem(this.itemStack, x + 2, y + 2);
+        if (this.showMeta) {
+            context.drawString(this.font, this.text, x + 22, y + 1, Color.WHITE.getRGB(), false);
+            context.drawString(this.font, this.meta, x + 22, y + 12, Color.GRAY.getRGB(), false);
         } else {
-            text = Component.translatable(item.getDescriptionId()).withStyle(ChatFormatting.STRIKETHROUGH, ChatFormatting.GRAY);
-            meta = Component.translatable("item.disabled").withStyle(ChatFormatting.RED);
-        }
-        // Render item using ItemRenderer
-        context.renderItem(itemStack, x + 2, y + 2);
-        if (EasyConfig.showDescription && (hasDescription || !isEnabled)) {
-            context.drawString(this.font, text, x + 22, y + 1, Color.WHITE.getRGB(), false);
-            context.drawString(this.font, meta, x + 22, y + 12, Color.GRAY.getRGB(), false);
-        } else {
-            context.drawString(this.font, text, x + 22, y + 6, Color.WHITE.getRGB(), false);
+            context.drawString(this.font, this.text, x + 22, y + 6, Color.WHITE.getRGB(), false);
         }
     }
 }
