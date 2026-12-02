@@ -65,6 +65,7 @@ public class Spotlight extends Screen {
     private int amount; // creative: "stone x32" gives 32, 0 means one
     private Item drillItem; // showing every container that holds this item
     private int[] hintBounds; // "+2 →" click area, null when hidden
+    private int focusFrames; // keep grabbing focus for a few frames after opening
     private long lastClickTime;
     private static Minecraft client;
 
@@ -142,6 +143,7 @@ public class Spotlight extends Screen {
 
         // refresh results after resize
         this.prevQuery = null;
+        this.focusFrames = 5;
         // focus the search box with a fake Tab, setInitialFocus gets lost in some modpacks
         //? if >=1.21.9 {
         /*this.keyPressed(new KeyEvent(InputConstants.KEY_TAB, 0, 0));
@@ -155,9 +157,22 @@ public class Spotlight extends Screen {
         //? if =1.20.1 {
         if (EasyConfig.darkenBG) this.renderBackground(context);
         //?}
+        // other mods may grab focus right after we open, take it back
+        if (this.focusFrames > 0) {
+            this.focusFrames--;
+            if (this.getFocused() != this.searchboxWidget) this.setFocused(this.searchboxWidget);
+        }
         super.render(context, mouseX, mouseY, delta);
         this.renderMoreContainers(context, mouseX, mouseY);
     }
+
+    // 1.21+ runs its own Tab step after init when opened by key, which skipped past the search box
+    //? if >=1.21.1 {
+    /*@Override
+    protected void setInitialFocus() {
+        this.setFocused(this.searchboxWidget);
+    }
+    *///?}
 
     // "+2 →" beside the focused row, outside the list so it isn't clipped
     private void renderMoreContainers(GuiGraphics context, int mouseX, int mouseY) {
