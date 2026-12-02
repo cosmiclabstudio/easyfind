@@ -27,6 +27,7 @@ stonecutter {
             "renderSelection(" to "extractSelection(",
             "context.drawString(" to "context.text(",
             "context.renderItem(" to "context.item(",
+            "context.renderItemDecorations(" to "context.itemDecorations(",
             "context.renderOutline(" to "context.outline(",
         ).forEach { (old, new) ->
             string(unobfuscated) { replace(old, new) }

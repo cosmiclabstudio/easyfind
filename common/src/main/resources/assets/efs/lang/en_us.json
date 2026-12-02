@@ -6,9 +6,24 @@
   "efs.placeholder": "Search for block or item...",
   "efs.404": "Not Found",
   "efs.settei": "EasyFind Settings",
+  "efs.settings.desc": "Open the mod settings",
 
   "efs.cosmetics": "Cosmetic",
   "efs.behaviour": "Behaviour",
+  "efs.containers": "Containers",
+  "efs.containers.desc": "Outside creative, remembers what's inside a container when you open it, so search can find it. Pick a result to highlight the container",
+  "efs.distance": "%sm",
+  "efs.container": "%s container",
+  "efs.containers.count": "%s containers",
+  "efs.distanceCount": "%sm · x%s",
+  "efs.located": "%s at %s, %s, %s",
+
+  "easyfind.autoDetectContainers": "Auto-detect containers",
+  "easyfind.autoDetectContainers.desc": "Also remember any block whose screen has 9 or more storage slots, so most modded chests work without setup",
+  "easyfind.containerBlocks": "Containers",
+  "easyfind.containerBlocks.desc": "Always remembered. Use a block id (minecraft:barrel), a tag (#c:chests) or a whole mod (ironchest:*). Mods can also add blocks to the easyfind:containers tag",
+  "easyfind.ignoredBlocks": "Ignored blocks",
+  "easyfind.ignoredBlocks.desc": "Never remembered, even when listed or auto-detected. Same format as above. Mods can also add blocks to the easyfind:ignored tag",
 
   "easyfind.showDescription": "Show item description",
   "easyfind.showDescription.desc": "Displays additional information about items in the search interface",
@@ -19,11 +34,17 @@
   "easyfind.coloredRarity": "Colored rarity of item",
   "easyfind.coloredRarity.desc": "Colors item names based on their rarity (common, uncommon, rare, epic, etc.)",
 
-  "easyfind.showDisabledItem": "Show disabled item",
+  "easyfind.itemCount": "Carried item count",
+  "easyfind.itemCount.desc": "Outside creative, shows how many of each item you carry",
+  "easyfind.enum.ItemCount.RIGHT": "Right side",
+  "easyfind.enum.ItemCount.ICON": "On the icon",
+  "easyfind.enum.ItemCount.OFF": "Off",
+
+  "easyfind.showDisabledItem":"Show disabled item",
   "easyfind.showDisabledItem.desc": "Displays items that are currently disabled or unavailable in search results",
 
-  "easyfind.saveHistory": "Save history of given items",
-  "easyfind.saveHistory.desc": "Keeps track of previously selected items for quick access and suggestions",
+  "easyfind.saveHistory": "Remember given items",
+  "easyfind.saveHistory.desc": "Saves given items per world or server, shows recent ones on an empty search and ranks your usual picks higher",
 
   "easyfind.keepScreenOn": "Close search after giving an item",
   "easyfind.keepScreenOn.desc": "Controls whether the search screen closes after giving an item. With \"Unless Shift is held\", hold Shift to keep it open",

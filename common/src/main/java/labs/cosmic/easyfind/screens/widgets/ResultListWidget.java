@@ -25,6 +25,7 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
     final private int left;
     final private int top;
     private static final int SELECTION_BORDER = 0xFFFFFFFF;
+    private static final int ROW_HEIGHT = 24;
 
 
     public ResultListWidget(Spotlight screen,
@@ -35,9 +36,9 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
                             int top,
                             int bottom) {
         //? if =1.20.1 {
-        super(client, width, height, top, bottom, 24);
+        super(client, width, height, top, bottom, ROW_HEIGHT);
         //?} elif >=1.21.1 {
-        /*super(client, width, height, top, 24);
+        /*super(client, width, height, top, ROW_HEIGHT);
         *///?}
         this.spotlight = screen;
         this.entryWidth = width;
@@ -52,7 +53,21 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
 
     // children() is read-only on 1.21.9+
     public void setResults(Collection<ResultWidget> results) {
+        results.forEach(result -> result.owner = this);
         this.replaceEntries(results);
+    }
+
+    public int right() {
+        return this.left + this.width;
+    }
+
+    // top of the row on screen, MIN_VALUE when scrolled out of view
+    public int visibleRowTop(ResultWidget entry) {
+        int index = this.children().indexOf(entry);
+        if (index < 0) return Integer.MIN_VALUE;
+        int rowTop = this.getRowTop(index);
+        if (rowTop < this.top || rowTop + ROW_HEIGHT > this.top + this.height + 2) return Integer.MIN_VALUE;
+        return rowTop;
     }
 
     public void selectNextEntryInDirection(final ScreenDirection direction) {
@@ -225,15 +240,24 @@ public class ResultListWidget extends ObjectSelectionList<ResultWidget> {
     //?}
 
     private boolean handleKey(int keyCode, Runnable typeIntoSearchbox) {
+        if (spotlight.inContainers()) {
+            if (keyCode == InputConstants.KEY_LEFT || keyCode == InputConstants.KEY_ESCAPE) {
+                spotlight.closeContainers();
+                return true;
+            }
+        } else if (keyCode == InputConstants.KEY_RIGHT && spotlight.openContainers()) {
+            return true;
+        }
         if (keyCode == InputConstants.KEY_RETURN) {
             ResultWidget selected = this.getSelected();
             if (selected != null) {
-                spotlight.giveItem(selected.getItem());
+                selected.activate(spotlight);
                 return true;
             }
         }
 
-        if (keyCode == InputConstants.KEY_BACKSPACE || isPrintableSymbol(keyCode)) {
+        // search box stays locked inside the container list
+        if (!spotlight.inContainers() && (keyCode == InputConstants.KEY_BACKSPACE || isPrintableSymbol(keyCode))) {
             SearchboxWidget searchbox = spotlight.getSearchboxWidget();
             spotlight.setFocused(searchbox);
             if (keyCode == InputConstants.KEY_BACKSPACE) {

@@ -2,6 +2,7 @@ package labs.cosmic.easyfind;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import labs.cosmic.easyfind.screens.Spotlight;
+import labs.cosmic.easyfind.utils.ContainerMemory;
 import labs.cosmic.easyfind.utils.ItemHistory;
 import labs.cosmic.easyfind.utils.KeyCategory;
 import labs.cosmic.easyfind.utils.RegistryProvider;
@@ -35,8 +36,9 @@ public class EasyFindClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> RegistryProvider.invalidate());
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            ContainerMemory.tick(client);
             while (openEFS.consumeClick()) {
-                if (client.player != null && client.player.isCreative()) {
+                if (client.player != null && !client.player.isSpectator()) {
                     Spotlight.open(itemHistory);
                 }
             }

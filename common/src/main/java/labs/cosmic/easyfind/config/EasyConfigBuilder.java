@@ -3,8 +3,11 @@ package labs.cosmic.easyfind.config;
 import dev.isxander.yacl3.api.*;
 import dev.isxander.yacl3.api.controller.BooleanControllerBuilder;
 import dev.isxander.yacl3.api.controller.EnumControllerBuilder;
+import dev.isxander.yacl3.api.controller.StringControllerBuilder;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
 
 public class EasyConfigBuilder {
     private static Component formatEnum(Enum<?> value) {
@@ -39,6 +42,15 @@ public class EasyConfigBuilder {
                     .description(OptionDescription.of(Component.translatable("easyfind.coloredRarity.desc")))
                     .binding(true, () -> EasyConfig.coloredRarity, newVal -> EasyConfig.coloredRarity = newVal)
                     .controller(BooleanControllerBuilder::create)
+                    .build())
+
+                .option(Option.<EasyConfig.ItemCount>createBuilder()
+                    .name(Component.translatable("easyfind.itemCount"))
+                    .description(OptionDescription.of(Component.translatable("easyfind.itemCount.desc")))
+                    .binding(EasyConfig.ItemCount.RIGHT, () -> EasyConfig.itemCount, newVal -> EasyConfig.itemCount = newVal)
+                    .controller(opt -> EnumControllerBuilder.create(opt)
+                        .enumClass(EasyConfig.ItemCount.class)
+                        .formatValue(EasyConfigBuilder::formatEnum))
                     .build())
 
                 .build())
@@ -91,6 +103,36 @@ public class EasyConfigBuilder {
                     .description(OptionDescription.of(Component.translatable("easyfind.showDisabledItem.desc")))
                     .binding(false, () -> EasyConfig.showDisabledItem, newVal -> EasyConfig.showDisabledItem = newVal)
                     .controller(BooleanControllerBuilder::create)
+                    .build())
+
+                .build())
+
+            // Containers Category
+            .category(ConfigCategory.createBuilder()
+                .name(Component.translatable("efs.containers"))
+                .tooltip(Component.translatable("efs.containers.desc"))
+
+                .option(Option.<Boolean>createBuilder()
+                    .name(Component.translatable("easyfind.autoDetectContainers"))
+                    .description(OptionDescription.of(Component.translatable("easyfind.autoDetectContainers.desc")))
+                    .binding(true, () -> EasyConfig.autoDetectContainers, newVal -> EasyConfig.autoDetectContainers = newVal)
+                    .controller(BooleanControllerBuilder::create)
+                    .build())
+
+                .group(ListOption.<String>createBuilder()
+                    .name(Component.translatable("easyfind.containerBlocks"))
+                    .description(OptionDescription.of(Component.translatable("easyfind.containerBlocks.desc")))
+                    .binding(EasyConfig.DEFAULT_CONTAINERS, () -> EasyConfig.containerBlocks, newVal -> EasyConfig.containerBlocks = new ArrayList<>(newVal))
+                    .controller(StringControllerBuilder::create)
+                    .initial("")
+                    .build())
+
+                .group(ListOption.<String>createBuilder()
+                    .name(Component.translatable("easyfind.ignoredBlocks"))
+                    .description(OptionDescription.of(Component.translatable("easyfind.ignoredBlocks.desc")))
+                    .binding(EasyConfig.DEFAULT_IGNORED, () -> EasyConfig.ignoredBlocks, newVal -> EasyConfig.ignoredBlocks = new ArrayList<>(newVal))
+                    .controller(StringControllerBuilder::create)
+                    .initial("")
                     .build())
 
                 .build())

@@ -3,6 +3,7 @@ package labs.cosmic.easyfind;
 import com.mojang.blaze3d.platform.InputConstants;
 import labs.cosmic.easyfind.config.EasyConfigBuilder;
 import labs.cosmic.easyfind.screens.Spotlight;
+import labs.cosmic.easyfind.utils.ContainerMemory;
 import labs.cosmic.easyfind.utils.ItemHistory;
 import labs.cosmic.easyfind.utils.KeyCategory;
 import labs.cosmic.easyfind.utils.RegistryProvider;
@@ -61,10 +62,11 @@ public class EasyFindClient {
     }
 
     private static void onClientTick(ClientTickEvent.Post event) {
-        if (searchKey == null) return;
         Minecraft client = Minecraft.getInstance();
+        ContainerMemory.tick(client);
+        if (searchKey == null) return;
         while (searchKey.consumeClick()) {
-            if (client.player != null && client.player.isCreative()) {
+            if (client.player != null && !client.player.isSpectator()) {
                 Spotlight.open(itemHistory);
             }
         }
