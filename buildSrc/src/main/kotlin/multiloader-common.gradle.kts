@@ -63,7 +63,6 @@ tasks {
             "minecraftVersion" to commonMod.propOrNull("minecraft_version"),
             "minMinecraftVersion" to commonMod.propOrNull("min_minecraft_version"),
             "maxMinecraftVersion" to commonMod.propOrNull("max_minecraft_version"),
-            "packFormat" to commonMod.propOrNull("pack_format"),
             "fabricLoaderVersion" to commonMod.depOrNull("fabric_loader"),
             "fabricApiVersion" to commonMod.depOrNull("fabric_api"),
             "neoForgeVersion" to commonMod.depOrNull("neoforge"),

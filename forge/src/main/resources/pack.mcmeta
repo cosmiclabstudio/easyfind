@@ -1,6 +1,6 @@
 {
   "pack": {
     "description": "${modName}",
-    "pack_format": ${packFormat}
+    "pack_format": 15
   }
 }
