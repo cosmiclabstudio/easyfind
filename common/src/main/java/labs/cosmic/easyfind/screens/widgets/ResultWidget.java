@@ -77,7 +77,7 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
         this.itemStack = icon;
         this.text = text;
         this.meta = meta;
-        this.showMeta = true;
+        this.showMeta = meta != null;
         this.settings = false;
         this.count = count > 0 ? String.valueOf(count) : null;
         this.stored = false;
@@ -129,7 +129,7 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
         Component title = customName != null
             ? Component.literal(customName).withStyle(color, ChatFormatting.ITALIC)
             : Component.translatable(item.getDescriptionId()).withStyle(color);
-        ResultWidget widget = new ResultWidget(display, title, info.copy().withStyle(ChatFormatting.GRAY), item, count);
+        ResultWidget widget = new ResultWidget(display, title, info == null ? null : info.copy().withStyle(ChatFormatting.GRAY), item, count);
         widget.variant = variant;
         return widget;
     }

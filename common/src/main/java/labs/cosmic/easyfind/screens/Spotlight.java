@@ -318,22 +318,16 @@ public class Spotlight extends Screen {
         results.add(ResultWidget.variant(v.display(), item, v.customName(), variantInfo(item, v), v.count(), key));
     }
 
-    // second line: "Has Unbreaking III" (the one searched for), else the real name of a renamed item
+    // second line: "Has Unbreaking III" only when that's what was searched,
+    // else the real name of a renamed item or the usual extra info; null for none
     private Component variantInfo(Item item, StackVariant v) {
-        if (!v.enchantments().isEmpty()) {
-            String shown = v.enchantments().get(0);
-            for (String enchantment : v.enchantments()) {
-                String lower = enchantment.toLowerCase(Locale.ROOT);
-                if (this.queryTerms.stream().anyMatch(lower::contains)) {
-                    shown = enchantment;
-                    break;
-                }
-            }
-            return Component.translatable("efs.hasEnchantment", shown);
+        for (String enchantment : v.enchantments()) {
+            String lower = enchantment.toLowerCase(Locale.ROOT);
+            if (this.queryTerms.stream().anyMatch(lower::contains)) return Component.translatable("efs.hasEnchantment", enchantment);
         }
+        if (v.customName() != null) return Component.translatable(item.getDescriptionId());
         String descKey = StackInfo.descriptionKey(item);
-        if (v.customName() == null && descKey != null) return Component.translatable(descKey);
-        return Component.translatable(item.getDescriptionId());
+        return descKey != null && EasyConfig.showDescription ? Component.translatable(descKey) : null;
     }
 
     private void addToResult(List<ResultWidget> results, Item item) {
