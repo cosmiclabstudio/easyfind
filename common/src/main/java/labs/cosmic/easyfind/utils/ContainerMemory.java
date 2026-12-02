@@ -87,11 +87,22 @@ public class ContainerMemory {
         // no block entity: crafting table, anvil and the like
         if (level.getBlockEntity(pos) == null) return;
         BlockState state = level.getBlockState(pos);
-        int slots = 0;
-        for (Slot slot : menu.slots) {
-            if (slot.container != inventory) slots++;
+
+        // storage terminals list the whole network without slots
+        Map<String, Integer> items;
+        if (TerminalReader.isTerminal(menu)) {
+            // wireless terminals open from the hand, only trust the terminal block we're looking at
+            if (!RegistryProvider.blockId(state.getBlock()).startsWith("toms_storage:") || isIgnored(state)) return;
+            items = TerminalReader.read(menu);
+            if (items == null) return;
+        } else {
+            int slots = 0;
+            for (Slot slot : menu.slots) {
+                if (slot.container != inventory) slots++;
+            }
+            if (!shouldRemember(state, slots)) return;
+            items = slotContents(menu, inventory);
         }
-        if (!shouldRemember(state, slots)) return;
 
         // key double chests by one half so both sides share an entry
         BlockPos main = pos;
@@ -102,13 +113,6 @@ public class ContainerMemory {
                 main = other;
                 other = pos;
             }
-        }
-
-        Map<String, Integer> items = new HashMap<>();
-        for (Slot slot : menu.slots) {
-            if (slot.container == inventory) continue;
-            ItemStack stack = slot.getItem();
-            if (!stack.isEmpty()) items.merge(RegistryProvider.id(stack.getItem()), stack.getCount(), Integer::sum);
         }
 
         current();
@@ -198,6 +202,16 @@ public class ContainerMemory {
         double heat = stored.heat > 0 ? stored.heat : stored.opens; // older saves only had opens
         if (stored.lastOpened <= 0) return heat;
         return heat * Math.pow(0.5, (now - stored.lastOpened) / HALF_LIFE_MS);
+    }
+
+    private static Map<String, Integer> slotContents(AbstractContainerMenu menu, Inventory inventory) {
+        Map<String, Integer> items = new HashMap<>();
+        for (Slot slot : menu.slots) {
+            if (slot.container == inventory) continue;
+            ItemStack stack = slot.getItem();
+            if (!stack.isEmpty()) items.merge(RegistryProvider.id(stack.getItem()), stack.getCount(), Integer::sum);
+        }
+        return items;
     }
 
     // listed, tagged easyfind:containers, or auto-detected; the ignore list always wins
