@@ -52,3 +52,11 @@ tasks {
         finalizedBy("reobfJar")
     }
 }
+// libs jar is reobfuscated in place
+modrinth {
+    uploadFile.set(tasks.jar.get())
+    dependencies {
+        required.project("yacl")
+    }
+}
+tasks.named("modrinth") { dependsOn("reobfJar") }

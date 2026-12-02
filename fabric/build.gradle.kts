@@ -52,3 +52,15 @@ loom.runs.named("server") {
     configName = "Fabric Server"
     ideConfigGenerated(true)
 }
+
+// remapped jar below 26.1, plain jar after
+val releaseJar = tasks.named<AbstractArchiveTask>(if (unobfuscated) "jar" else "remapJar")
+modrinth {
+    uploadFile.set(releaseJar.get())
+    dependencies {
+        required.project("fabric-api")
+        required.project("yacl")
+        optional.project("modmenu")
+    }
+}
+tasks.named("modrinth") { dependsOn(releaseJar) }

@@ -48,3 +48,10 @@ neoForge {
 sourceSets.main {
     resources.srcDir("src/generated/resources")
 }
+modrinth {
+    uploadFile.set(tasks.jar.get())
+    dependencies {
+        required.project("yacl")
+    }
+}
+tasks.named("modrinth") { dependsOn(tasks.jar) }
