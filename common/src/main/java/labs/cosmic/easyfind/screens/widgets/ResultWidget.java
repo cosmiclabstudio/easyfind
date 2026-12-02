@@ -3,6 +3,7 @@ package labs.cosmic.easyfind.screens.widgets;
 import labs.cosmic.easyfind.config.EasyConfig;
 import labs.cosmic.easyfind.screens.Spotlight;
 import labs.cosmic.easyfind.utils.ContainerMemory;
+import labs.cosmic.easyfind.utils.StackInfo;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -33,6 +34,7 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
     private final ContainerMemory.Location location; // row in the container list
     ResultListWidget owner;
     private boolean requested; // creative x32 amount
+    private String variant; // renamed/enchanted stack, see StackInfo.variantKey
 
     public static final int AMOUNT_COLOR = 0xFFFFAA00;
 
@@ -47,25 +49,41 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
         this.item = item;
         this.itemStack = new ItemStack(item);
 
-        final String descKey = item.getDescriptionId() + ".desc";
+        // item.x.desc, or the disc's song on 1.21+
+        final String descKey = StackInfo.descriptionKey(item);
         if (isEnabled) {
             final Rarity rarity = itemStack.getRarity();
             ChatFormatting color = EasyConfig.coloredRarity ?
                 /*? =1.20.1 {*/ rarity.color /*?} >=1.21.1 {*/ /*rarity.color() *//*?}*/
                 : ChatFormatting.WHITE;
             this.text = Component.translatable(item.getDescriptionId()).withStyle(color);
-            this.meta = Component.translatable(descKey).withStyle(ChatFormatting.GRAY);
+            this.meta = descKey == null ? Component.empty() : Component.translatable(descKey).withStyle(ChatFormatting.GRAY);
         } else {
             this.text = Component.translatable(item.getDescriptionId()).withStyle(ChatFormatting.STRIKETHROUGH, ChatFormatting.GRAY);
             this.meta = Component.translatable("item.disabled").withStyle(ChatFormatting.RED);
         }
-        this.showMeta = (EasyConfig.showDescription && (!isEnabled || Language.getInstance().has(descKey)));
+        this.showMeta = (EasyConfig.showDescription && (!isEnabled || descKey != null));
         this.settings = false;
         this.stored = whereText != null;
         this.whereIcon = whereIcon;
         this.whereText = whereText;
         this.location = null;
         this.count = count > 0 ? String.valueOf(count) : null;
+    }
+
+    private ResultWidget(ItemStack icon, Component text, Component meta, Item item, int count) {
+        this.font = Minecraft.getInstance().font;
+        this.item = item;
+        this.itemStack = icon;
+        this.text = text;
+        this.meta = meta;
+        this.showMeta = true;
+        this.settings = false;
+        this.count = count > 0 ? String.valueOf(count) : null;
+        this.stored = false;
+        this.whereIcon = null;
+        this.whereText = null;
+        this.location = null;
     }
 
     private ResultWidget(ItemStack icon, Component text, Component meta, ContainerMemory.Location location, Component whereText) {
@@ -103,6 +121,19 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
             null, null);
     }
 
+    // a renamed/enchanted stack: drawn from the real stack so the glint shows, custom name in italics
+    public static ResultWidget variant(ItemStack display, Item item, String customName, Component info, int count, String variant) {
+        ChatFormatting color = EasyConfig.coloredRarity ?
+            /*? =1.20.1 {*/ display.getRarity().color /*?} >=1.21.1 {*/ /*display.getRarity().color() *//*?}*/
+            : ChatFormatting.WHITE;
+        Component title = customName != null
+            ? Component.literal(customName).withStyle(color, ChatFormatting.ITALIC)
+            : Component.translatable(item.getDescriptionId()).withStyle(color);
+        ResultWidget widget = new ResultWidget(display, title, info.copy().withStyle(ChatFormatting.GRAY), item, count);
+        widget.variant = variant;
+        return widget;
+    }
+
     // shows the count as the amount being given
     public ResultWidget requestedAmount(boolean requested) {
         this.requested = requested;
@@ -113,7 +144,7 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
         if (this.location != null) spotlight.locate(this.location);
         else if (this.settings) spotlight.openSettings();
         else if (this.stored) spotlight.locate(this.item);
-        else spotlight.giveItem(this.item);
+        else spotlight.giveItem(this.item, this.variant);
     }
 
     @Override

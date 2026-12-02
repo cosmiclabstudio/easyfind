@@ -22,8 +22,18 @@ public class SearchHandler {
     private static final int FUZZY_CUTOFF = 75;
     private static final int MIN_FUZZY_LENGTH = 4;
 
-    private record Result(Item item, int score, String name) {}
-    private record Entry(Item item, String id, String name, String lowerName, String[] nameWords, String idText, String[] idWords) {}
+    private record Result(Item item, int score, String name, String variant) {
+        String entryKey() {
+            return variant == null ? RegistryProvider.id(item) : RegistryProvider.id(item) + "\0" + variant;
+        }
+    }
+
+    // variant != null: a renamed/enchanted stack the player carries
+    public record Hit(Item item, String variant) {}
+
+    // searchText: custom name or item name, plus enchantments
+    public record Variant(String key, Item item, String name, String searchText) {}
+    private record Entry(Item item, String id, String name, String lowerName, String[] nameWords, String idText, String[] idWords, String variant) {}
 
     private static List<Entry> cachedEntries;
     private static List<Item> cachedItems;
@@ -43,7 +53,7 @@ public class SearchHandler {
     }
 
     // allowed limits results, e.g. to carried items in survival
-    public List<Item> search(String query, Predicate<Item> allowed) {
+    public List<Hit> search(String query, Predicate<Item> allowed, List<Variant> variants) {
         if (query.isEmpty()) {
             return List.of();
         }
@@ -51,23 +61,25 @@ public class SearchHandler {
         Map<String, Integer> usesForQuery = EasyConfig.saveHistory ? history.usesFor(query) : Map.of();
 
         // best score per item across | separated queries
-        Map<Item, Result> best = new HashMap<>();
+        Map<String, Result> best = new HashMap<>();
+        List<Entry> variantEntries = variantEntries(variants);
         for (String subQuery : QueryParser.alternatives(query)) {
             subQuery = subQuery.trim();
             if (subQuery.isEmpty()) continue;
-            for (Result result : searchSingle(subQuery, allowed, uses, usesForQuery)) {
-                best.merge(result.item(), result, (a, b) -> a.score() >= b.score() ? a : b);
+            for (Result result : searchSingle(subQuery, allowed, uses, usesForQuery, variantEntries)) {
+                String key = result.entryKey();
+                best.merge(key, result, (a, b) -> a.score() >= b.score() ? a : b);
             }
         }
 
         return best.values().stream()
             .sorted(RANKING)
             .limit(LIMIT)
-            .map(Result::item)
+            .map(result -> new Hit(result.item(), result.variant()))
             .toList();
     }
 
-    private List<Result> searchSingle(String query, Predicate<Item> allowed, Map<String, Integer> uses, Map<String, Integer> usesForQuery) {
+    private List<Result> searchSingle(String query, Predicate<Item> allowed, Map<String, Integer> uses, Map<String, Integer> usesForQuery, List<Entry> variantEntries) {
         List<String> modNames = new ArrayList<>();
         List<String> tagNames = new ArrayList<>();
         List<String> terms = new ArrayList<>();
@@ -85,7 +97,9 @@ public class SearchHandler {
         String text = String.join(" ", terms);
 
         List<Result> results = new ArrayList<>();
-        for (Entry entry : entries()) {
+        List<Entry> candidates = new ArrayList<>(entries());
+        candidates.addAll(variantEntries);
+        for (Entry entry : candidates) {
             Item item = entry.item();
             if (!allowed.test(item)) continue;
             if (!modNames.isEmpty() && modNames.stream().noneMatch(mod -> RegistryProvider.namespace(item).startsWith(mod))) continue;
@@ -94,7 +108,7 @@ public class SearchHandler {
             if (!phrases.isEmpty() && !phrases.stream().allMatch(phrase -> entry.lowerName().contains(phrase) || entry.idText().contains(phrase))) continue;
 
             int score = text.isEmpty() ? 1 : score(text, terms, entry, phrases.isEmpty()); // 1 = only @mod / #tag filters
-            if (score > 0) results.add(new Result(item, score + historyBonus(entry.id(), uses, usesForQuery), entry.name()));
+            if (score > 0) results.add(new Result(item, score + historyBonus(entry.id(), uses, usesForQuery), entry.name(), entry.variant()));
         }
         return results;
     }
@@ -135,6 +149,16 @@ public class SearchHandler {
             + Math.min(uses.getOrDefault(id, 0), 10) * 3;
     }
 
+    private static List<Entry> variantEntries(List<Variant> variants) {
+        List<Entry> entries = new ArrayList<>();
+        for (Variant variant : variants) {
+            String lower = variant.searchText().toLowerCase(Locale.ROOT);
+            entries.add(new Entry(variant.item(), RegistryProvider.id(variant.item()), variant.name(), lower,
+                lower.split("[\\s_\\-]+"), "", new String[0], variant.key()));
+        }
+        return entries;
+    }
+
     // rebuilt when the item list or language changes
     private static List<Entry> entries() {
         List<Item> items = RegistryProvider.getItems();
@@ -145,7 +169,7 @@ public class SearchHandler {
                 String name = language.getOrDefault(item.getDescriptionId());
                 String lowerName = name.toLowerCase(Locale.ROOT);
                 String idText = RegistryProvider.path(item).replace('_', ' ');
-                entries.add(new Entry(item, RegistryProvider.id(item), name, lowerName, lowerName.split("[\\s_\\-]+"), idText, idText.split(" ")));
+                entries.add(new Entry(item, RegistryProvider.id(item), name, lowerName, lowerName.split("[\\s_\\-]+"), idText, idText.split(" "), null));
             }
             cachedEntries = entries;
             cachedItems = items;

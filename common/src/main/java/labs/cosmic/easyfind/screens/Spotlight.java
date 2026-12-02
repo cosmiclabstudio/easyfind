@@ -1,5 +1,6 @@
 package labs.cosmic.easyfind.screens;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import labs.cosmic.easyfind.config.EasyConfig;
 import labs.cosmic.easyfind.config.EasyConfigBuilder;
 import labs.cosmic.easyfind.handler.InventoryHandler;
@@ -11,6 +12,8 @@ import labs.cosmic.easyfind.utils.ContainerHighlight;
 import labs.cosmic.easyfind.utils.ContainerMemory;
 import labs.cosmic.easyfind.utils.ItemHistory;
 import labs.cosmic.easyfind.utils.QueryParser;
+import labs.cosmic.easyfind.utils.RegistryProvider;
+import labs.cosmic.easyfind.utils.StackInfo;
 //? if >=1.21.11 {
 /*import net.minecraft.util.Util;
 *///?} else {
@@ -20,17 +23,21 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 //? if >=1.21.9 {
-/*import net.minecraft.client.input.MouseButtonEvent;
+/*import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 *///?}
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -49,9 +56,15 @@ public class Spotlight extends Screen {
     private String prevQuery;
     private ResultWidget lastClickEntry;
     private Map<Item, Integer> carried;
+    // renamed/enchanted stacks carried: item -> variant key -> stack
+    private record StackVariant(ItemStack display, String customName, List<String> enchantments, int count) {}
+    private Map<Item, Map<String, StackVariant>> variants = Map.of();
+    private Map<Item, Map<String, Integer>> variantCounts = Map.of(); // ItemStack has no equals, compare this instead
+    private List<String> queryTerms = List.of();
     private Map<Item, List<ContainerMemory.Location>> stored = Map.of();
     private int amount; // creative: "stone x32" gives 32, 0 means one
     private Item drillItem; // showing every container that holds this item
+    private int[] hintBounds; // "+2 →" click area, null when hidden
     private long lastClickTime;
     private static Minecraft client;
 
@@ -129,7 +142,12 @@ public class Spotlight extends Screen {
 
         // refresh results after resize
         this.prevQuery = null;
-        this.setInitialFocus(this.searchboxWidget);
+        // focus the search box with a fake Tab, setInitialFocus gets lost in some modpacks
+        //? if >=1.21.9 {
+        /*this.keyPressed(new KeyEvent(InputConstants.KEY_TAB, 0, 0));
+        *///?} else {
+        this.keyPressed(InputConstants.KEY_TAB, 0, 0);
+        //?}
     }
 
     @Override
@@ -138,11 +156,12 @@ public class Spotlight extends Screen {
         if (EasyConfig.darkenBG) this.renderBackground(context);
         //?}
         super.render(context, mouseX, mouseY, delta);
-        this.renderMoreContainers(context);
+        this.renderMoreContainers(context, mouseX, mouseY);
     }
 
     // "+2 →" beside the focused row, outside the list so it isn't clipped
-    private void renderMoreContainers(GuiGraphics context) {
+    private void renderMoreContainers(GuiGraphics context, int mouseX, int mouseY) {
+        this.hintBounds = null;
         if (this.drillItem != null) return;
         ResultWidget selected = this.resultListWidget.getSelected();
         if (selected == null || !selected.isStored()) return;
@@ -152,7 +171,25 @@ public class Spotlight extends Screen {
         if (rowTop == Integer.MIN_VALUE) return;
         String hint = "+" + (locations.size() - 1) + (this.cursorAtEnd() ? " \u2192" : "");
         int x = this.resultListWidget.right() + 6;
-        context.drawString(this.font, hint, x, rowTop + 6, 0xFFFFFFFF, true);
+        // a bit of padding around the text so it's easy to click
+        this.hintBounds = new int[]{x - 3, rowTop + 2, x + this.font.width(hint) + 3, rowTop + 18};
+        int color = this.isOverHint(mouseX, mouseY) ? 0xFFFFFF55 : 0xFFFFFFFF;
+        context.drawString(this.font, hint, x, rowTop + 6, color, true);
+    }
+
+    private boolean isOverHint(double mouseX, double mouseY) {
+        int[] b = this.hintBounds;
+        return b != null && mouseX >= b[0] && mouseX < b[2] && mouseY >= b[1] && mouseY < b[3];
+    }
+
+    // "+2 →" opens the container list, "←" in the header goes back
+    private boolean arrowClicked(double mouseX, double mouseY, int button) {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false;
+        if (this.searchboxWidget.isOverBackArrow(mouseX, mouseY)) {
+            this.closeContainers();
+            return true;
+        }
+        return this.isOverHint(mouseX, mouseY) && this.openContainers(true);
     }
 
     // vanilla draws the background on 1.21+
@@ -173,8 +210,13 @@ public class Spotlight extends Screen {
         }
         // refresh when the inventory or game mode changes
         Map<Item, Integer> carried = carriedItems();
-        if (!Objects.equals(carried, this.carried)) {
+        Map<Item, Map<String, StackVariant>> variants = carried == null ? Map.of() : carriedVariants();
+        Map<Item, Map<String, Integer>> variantCounts = new HashMap<>();
+        variants.forEach((item, byKey) -> byKey.forEach((key, v) -> variantCounts.computeIfAbsent(item, k -> new HashMap<>()).put(key, v.count())));
+        if (!Objects.equals(carried, this.carried) || !variantCounts.equals(this.variantCounts)) {
             this.carried = carried;
+            this.variants = variants;
+            this.variantCounts = variantCounts;
             this.prevQuery = null;
         }
         this.updateResults();
@@ -192,6 +234,28 @@ public class Spotlight extends Screen {
         return items;
     }
 
+    // renamed or enchanted stacks get their own results
+    private static Map<Item, Map<String, StackVariant>> carriedVariants() {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) return Map.of();
+        Map<Item, Map<String, StackVariant>> items = new LinkedHashMap<>();
+        for (int i = 0; i < 36; i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            String key = stack.isEmpty() ? null : StackInfo.variantKey(stack);
+            if (key == null) continue;
+            Map<String, StackVariant> byKey = items.computeIfAbsent(stack.getItem(), k -> new LinkedHashMap<>());
+            StackVariant known = byKey.get(key);
+            if (known != null) {
+                byKey.put(key, new StackVariant(known.display(), known.customName(), known.enchantments(), known.count() + stack.getCount()));
+            } else {
+                ItemStack display = stack.copy();
+                display.setCount(1);
+                byKey.put(key, new StackVariant(display, StackInfo.customName(stack), StackInfo.enchantments(stack), stack.getCount()));
+            }
+        }
+        return items;
+    }
+
     private void search(final String query) {
         if (this.prevQuery != null && this.prevQuery.equals(query)) {
             return;
@@ -202,6 +266,7 @@ public class Spotlight extends Screen {
             return;
         }
         this.amount = 0;
+        this.queryTerms = List.of();
 
         Predicate<Item> isCarried = this.carried == null ? item -> true : this.carried::containsKey;
         List<ResultWidget> results = new ArrayList<>();
@@ -213,18 +278,62 @@ public class Spotlight extends Screen {
             Set<Item> items = new LinkedHashSet<>();
             if (EasyConfig.saveHistory) this.itemHistory.getItemHistory().stream().filter(isCarried.or(this.stored::containsKey)).forEach(items::add);
             if (this.carried != null) items.addAll(this.carried.keySet());
-            items.forEach(item -> addToResult(results, item));
+            items.forEach(item -> addItemRows(results, item, new HashSet<>()));
         } else {
             if (matchesSettings(query)) results.add(ResultWidget.settings());
             this.amount = this.carried == null ? QueryParser.amount(query) : 0;
             String text = this.amount > 0 ? QueryParser.withoutAmount(query) : query;
             Predicate<Item> allowed = isCarried.or(this.stored::containsKey);
-            searchManager.search(text, allowed).forEach(item -> addToResult(results, item));
+            this.queryTerms = QueryParser.tokens(text.toLowerCase(Locale.ROOT)).stream().map(QueryParser.Token::text).filter(word -> word.length() >= 3).toList();
+            List<SearchHandler.Variant> searchable = new ArrayList<>();
+            this.variants.forEach((item, byKey) -> byKey.forEach((key, v) -> {
+                String itemName = Language.getInstance().getOrDefault(item.getDescriptionId());
+                String name = v.customName() != null ? v.customName() : itemName;
+                searchable.add(new SearchHandler.Variant(key, item, name, name + " " + String.join(" ", v.enchantments())));
+            }));
+            Set<String> added = new HashSet<>();
+            for (SearchHandler.Hit hit : searchManager.search(text, allowed, searchable)) {
+                if (hit.variant() != null) addVariant(results, hit.item(), hit.variant(), added);
+                else addItemRows(results, hit.item(), added);
+            }
         }
 
         resultListWidget.setResults(results);
         resultListWidget.setSelected(results.isEmpty() ? null : results.get(0));
         resultListWidget.setScrollAmount(0);
+    }
+
+    // plain row, plus a row per renamed/enchanted stack; no plain row if every stack is special
+    private void addItemRows(List<ResultWidget> results, Item item, Set<String> added) {
+        Map<String, StackVariant> byKey = this.variants.getOrDefault(item, Map.of());
+        int special = byKey.values().stream().mapToInt(StackVariant::count).sum();
+        boolean plain = this.carried == null || !this.carried.containsKey(item) || this.carried.get(item) > special;
+        if (plain && added.add(RegistryProvider.id(item))) addToResult(results, item);
+        for (String key : byKey.keySet()) addVariant(results, item, key, added);
+    }
+
+    private void addVariant(List<ResultWidget> results, Item item, String key, Set<String> added) {
+        StackVariant v = this.variants.getOrDefault(item, Map.of()).get(key);
+        if (v == null || !added.add(RegistryProvider.id(item) + "\0" + key)) return;
+        results.add(ResultWidget.variant(v.display(), item, v.customName(), variantInfo(item, v), v.count(), key));
+    }
+
+    // second line: "Has Unbreaking III" (the one searched for), else the real name of a renamed item
+    private Component variantInfo(Item item, StackVariant v) {
+        if (!v.enchantments().isEmpty()) {
+            String shown = v.enchantments().get(0);
+            for (String enchantment : v.enchantments()) {
+                String lower = enchantment.toLowerCase(Locale.ROOT);
+                if (this.queryTerms.stream().anyMatch(lower::contains)) {
+                    shown = enchantment;
+                    break;
+                }
+            }
+            return Component.translatable("efs.hasEnchantment", shown);
+        }
+        String descKey = StackInfo.descriptionKey(item);
+        if (v.customName() == null && descKey != null) return Component.translatable(descKey);
+        return Component.translatable(item.getDescriptionId());
     }
 
     private void addToResult(List<ResultWidget> results, Item item) {
@@ -274,7 +383,7 @@ public class Spotlight extends Screen {
             final long timeMs = Util.getMillis();
             if (timeMs - this.lastClickTime <= 420
                 && this.lastClickEntry == selectedEntry) {
-                if (button == 0) {
+                if (button == InputConstants.MOUSE_BUTTON_LEFT) {
                     selectedEntry.activate(this);
                 }
                 return true;
@@ -289,6 +398,7 @@ public class Spotlight extends Screen {
     //? if >=1.21.9 {
     /*@Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (this.arrowClicked(event.x(), event.y(), event.button())) return true;
         if (this.resultListWidget.isMouseOver(event.x(), event.y())
             && this.entryClickHandler(event.x(), event.y(), event.button())) {
             return true;
@@ -298,6 +408,7 @@ public class Spotlight extends Screen {
     *///?} else {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.arrowClicked(mouseX, mouseY, button)) return true;
         if (this.resultListWidget.isMouseOver(mouseX, mouseY)
             && this.entryClickHandler(mouseX, mouseY, button)) {
             return true;
@@ -308,7 +419,11 @@ public class Spotlight extends Screen {
 
     // TODO: Configurable, also refactor this.
     public void giveItem(Item item) {
-        InventoryHandler.giveItem(item, this.amount);
+        this.giveItem(item, null);
+    }
+
+    public void giveItem(Item item, String variant) {
+        InventoryHandler.giveItem(item, this.amount, variant);
         if (EasyConfig.saveHistory) addToHistory(item);
         boolean keepOpen = EasyConfig.keepScreenOn == EasyConfig.KeepScreen.SHIFT && shiftDown();
         if (!keepOpen) this.onClose();
@@ -350,7 +465,12 @@ public class Spotlight extends Screen {
 
     // Right: list every container holding the focused item, search box locked until Left/Esc
     public boolean openContainers() {
-        if (this.drillItem != null || !this.cursorAtEnd()) return false;
+        return this.openContainers(false);
+    }
+
+    // the mouse doesn't care where the text cursor is
+    public boolean openContainers(boolean fromMouse) {
+        if (this.drillItem != null || (!fromMouse && !this.cursorAtEnd())) return false;
         ResultWidget selected = this.resultListWidget.getSelected();
         if (selected == null || !selected.isStored()) return false;
         this.drillItem = selected.getItem();

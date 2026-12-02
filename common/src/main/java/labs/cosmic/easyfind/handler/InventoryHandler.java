@@ -1,6 +1,7 @@
 package labs.cosmic.easyfind.handler;
 
 import labs.cosmic.easyfind.config.EasyConfig;
+import labs.cosmic.easyfind.utils.StackInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
@@ -15,18 +16,22 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.Objects;
+import java.util.function.Predicate;
+
 public class InventoryHandler {
     private static Inventory inventory;
     public InventoryHandler() {}
 
     // amount 0: one item, or just select it if it's already in the hotbar
-    public static void giveItem(Item item, int amount) {
+    // variant: survival only, pick that renamed/enchanted stack (StackInfo.variantKey)
+    public static void giveItem(Item item, int amount, String variant) {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return;
         inventory = player.getInventory();
 
         if (player.getAbilities().instabuild) giveCreative(player, item, amount);
-        else pickFromInventory(player, item);
+        else pickFromInventory(player, item, variant);
     }
 
     // creative: spawn a new stack
@@ -62,16 +67,14 @@ public class InventoryHandler {
     }
 
     // survival: move a stack we already carry into the hotbar
-    private static void pickFromInventory(LocalPlayer player, Item item) {
-        if (selectInHotbar(item)) return;
+    private static void pickFromInventory(LocalPlayer player, Item item, String variant) {
+        // a plain result prefers plain stacks
+        Predicate<ItemStack> exact = stack -> stack.is(item) && Objects.equals(StackInfo.variantKey(stack), variant);
+        Predicate<ItemStack> any = variant == null ? stack -> stack.is(item) : exact;
+        if (selectInHotbar(exact) || selectInHotbar(any)) return;
 
-        int from = -1;
-        for (int i = 9; i < 36; i++) {
-            if (inventory.getItem(i).is(item)) {
-                from = i;
-                break;
-            }
-        }
+        int from = findSlot(9, 36, exact);
+        if (from == -1) from = findSlot(9, 36, any);
         if (from == -1) return;
 
         int slot = targetHotbarSlot();
@@ -81,13 +84,21 @@ public class InventoryHandler {
     }
 
     private static boolean selectInHotbar(Item item) {
-        for (int i = 0; i <= 8; i++) {
-            if (inventory.getItem(i).is(item)) {
-                setSlot(i);
-                return true;
-            }
+        return selectInHotbar(stack -> stack.is(item));
+    }
+
+    private static boolean selectInHotbar(Predicate<ItemStack> match) {
+        int slot = findSlot(0, 9, match);
+        if (slot == -1) return false;
+        setSlot(slot);
+        return true;
+    }
+
+    private static int findSlot(int from, int to, Predicate<ItemStack> match) {
+        for (int i = from; i < to; i++) {
+            if (match.test(inventory.getItem(i))) return i;
         }
-        return false;
+        return -1;
     }
 
     // empty slot first, otherwise current/next/previous from config

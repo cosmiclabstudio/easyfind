@@ -82,7 +82,7 @@ public class SearchboxWidget extends EditBox {
     }
 
     // container list: "← [icon] Diamond / 2 containers x129" over the input box, grown upwards
-    private void drawContainersHeader(GuiGraphics context) {
+    private void drawContainersHeader(GuiGraphics context, int mouseX, int mouseY) {
         int left = this.getX();
         int right = left + this.getWidth();
         int bottom = this.getY() + this.getHeight();
@@ -92,12 +92,22 @@ public class SearchboxWidget extends EditBox {
 
         int middle = top + HEADER_HEIGHT / 2;
         String back = "\u2190"; // same style as the "+2 →" hint
-        context.drawString(this.font, back, left + 5, middle - 4, 0xFFA0A0A0, true);
+        int arrowColor = this.isOverBackArrow(mouseX, mouseY) ? 0xFFFFFFFF : 0xFFA0A0A0;
+        context.drawString(this.font, back, left + 5, middle - 4, arrowColor, true);
         int iconX = left + 5 + this.font.width(back) + 4;
         Item item = this.spotlight.containersItem();
         context.renderItem(new ItemStack(item), iconX, middle - 8);
         context.drawString(this.font, Component.translatable(item.getDescriptionId()), iconX + 20, middle - 9, -1, true);
         context.drawString(this.font, this.spotlight.containersDetail(), iconX + 20, middle + 2, -1, true);
+    }
+
+    // the "←" plus some padding, full header height so it's easy to hit
+    public boolean isOverBackArrow(double mouseX, double mouseY) {
+        if (!this.spotlight.inContainers()) return false;
+        int left = this.getX();
+        int bottom = this.getY() + this.getHeight();
+        return mouseX >= left && mouseX < left + 5 + this.font.width("\u2190") + 3
+            && mouseY >= bottom - HEADER_HEIGHT && mouseY < bottom;
     }
 
     //? if >=1.21.9 {
@@ -145,7 +155,7 @@ public class SearchboxWidget extends EditBox {
         super.renderWidget(context, mouseX, mouseY, delta);
         *///?}
         if (this.spotlight.inContainers()) {
-            this.drawContainersHeader(context);
+            this.drawContainersHeader(context, mouseX, mouseY);
             return;
         }
         if (this.placeholder != null && this.getValue().isEmpty()) {
