@@ -6,6 +6,7 @@ import com.google.gson.JsonParseException;
 import dev.isxander.yacl3.platform.YACLPlatform;
 import labs.cosmic.easyfind.Constants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.world.item.Item;
@@ -81,7 +82,7 @@ public class ItemHistory {
     }
 
     private Data current() {
-        String key = worldKey();
+        String key = historyKey();
         if (!key.equals(loadedKey)) {
             loadedKey = key;
             data = load(key);
@@ -104,6 +105,13 @@ public class ItemHistory {
             }
         }
         data.queries.remove(least);
+    }
+
+    // survival keeps its own history, creative uses the plain world key (history was creative only before)
+    private static String historyKey() {
+        LocalPlayer player = Minecraft.getInstance().player;
+        boolean survival = player != null && !player.getAbilities().instabuild;
+        return survival ? worldKey() + "-survival" : worldKey();
     }
 
     // world folder in singleplayer, address in multiplayer
