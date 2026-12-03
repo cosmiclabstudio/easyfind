@@ -96,50 +96,6 @@
     {
       "type": "java",
       "request": "launch",
-      "name": "NeoForge Client (:neoforge:1.21.11)",
-      "presentation": {
-        "group": "Mod Development - 1.21.11",
-        "order": 0
-      },
-      "projectName": "neoforge-1.21.11",
-      "mainClass": "net.neoforged.devlaunch.Main",
-      "args": [
-        "@/Users/marchie/Projects/easyfind/neoforge/versions/1.21.11/build/moddev/clientRunProgramArgs.txt"
-      ],
-      "vmArgs": [
-        "@/Users/marchie/Projects/easyfind/neoforge/versions/1.21.11/build/moddev/clientRunVmArgs.txt",
-        "-Dfml.modFolders\u003deasyfind%%/Users/marchie/Projects/easyfind/neoforge/versions/1.21.11/bin/main"
-      ],
-      "cwd": "${workspaceFolder}/neoforge/versions/1.21.11/run",
-      "env": {},
-      "console": "internalConsole",
-      "shortenCommandLine": "none"
-    },
-    {
-      "type": "java",
-      "request": "launch",
-      "name": "NeoForge Server (:neoforge:1.21.11)",
-      "presentation": {
-        "group": "Mod Development - 1.21.11",
-        "order": 1
-      },
-      "projectName": "neoforge-1.21.11",
-      "mainClass": "net.neoforged.devlaunch.Main",
-      "args": [
-        "@/Users/marchie/Projects/easyfind/neoforge/versions/1.21.11/build/moddev/serverRunProgramArgs.txt"
-      ],
-      "vmArgs": [
-        "@/Users/marchie/Projects/easyfind/neoforge/versions/1.21.11/build/moddev/serverRunVmArgs.txt",
-        "-Dfml.modFolders\u003deasyfind%%/Users/marchie/Projects/easyfind/neoforge/versions/1.21.11/bin/main"
-      ],
-      "cwd": "${workspaceFolder}/neoforge/versions/1.21.11/run",
-      "env": {},
-      "console": "internalConsole",
-      "shortenCommandLine": "none"
-    },
-    {
-      "type": "java",
-      "request": "launch",
       "name": "NeoForge Client (:neoforge:1.21.8)",
       "presentation": {
         "group": "Mod Development - 1.21.8",
