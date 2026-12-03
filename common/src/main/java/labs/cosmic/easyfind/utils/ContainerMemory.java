@@ -318,7 +318,7 @@ public class ContainerMemory {
     }
 
     private static String dimension(Level level) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*return level.dimension().identifier().toString();
         *///?} else {
         return level.dimension().location().toString();

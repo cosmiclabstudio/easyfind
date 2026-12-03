@@ -15,8 +15,8 @@ dependencies {
     implementation("dev.isxander:yet-another-config-lib:${commonMod.dep("yacl")}-neoforge")
     implementation("me.xdrop:fuzzywuzzy:1.4.0")
     jarJar("me.xdrop:fuzzywuzzy:1.4.0")
-    // not needed on 1.21.11+
-    if (!commonMod.mc.versionAtLeast("1.21.11")) "additionalRuntimeClasspath"("me.xdrop:fuzzywuzzy:1.4.0")
+    // not needed on 26.1+
+    if (!commonMod.mc.versionAtLeast("26.1")) "additionalRuntimeClasspath"("me.xdrop:fuzzywuzzy:1.4.0")
 }
 
 neoForge {

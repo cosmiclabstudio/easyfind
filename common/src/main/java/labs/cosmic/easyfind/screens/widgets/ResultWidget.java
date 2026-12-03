@@ -176,6 +176,10 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
         return this.stored;
     }
 
+    public Component getWhereText() {
+        return this.whereText;
+    }
+
     public Item getItem() {
         return this.item;
     }
@@ -198,12 +202,12 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
         if (this.location != null) {
             context.drawString(this.font, this.whereText, right - this.font.width(this.whereText), y + 6, Color.GRAY.getRGB(), false);
         } else if (this.stored) {
-            // container icon, swapped for distance + count when focused
+            // container icon, distance + count go in the popover when focused
             boolean focused = this.owner != null && this.owner.getSelected() == this;
-            if (focused || this.whereIcon == null) {
-                context.drawString(this.font, this.whereText, right - this.font.width(this.whereText), y + 6, Color.GRAY.getRGB(), false);
-            } else {
+            if (this.whereIcon != null) {
                 context.renderItem(this.whereIcon, right - 16, y + 2);
+            } else if (!focused) {
+                context.drawString(this.font, this.whereText, right - this.font.width(this.whereText), y + 6, Color.GRAY.getRGB(), false);
             }
         } else if (this.count != null && this.requested) {
             String label = "x" + this.count;

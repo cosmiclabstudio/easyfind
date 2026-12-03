@@ -14,7 +14,7 @@ import labs.cosmic.easyfind.utils.ItemHistory;
 import labs.cosmic.easyfind.utils.QueryParser;
 import labs.cosmic.easyfind.utils.RegistryProvider;
 import labs.cosmic.easyfind.utils.StackInfo;
-//? if >=1.21.11 {
+//? if >=26.1 {
 /*import net.minecraft.util.Util;
 *///?} else {
 import net.minecraft.Util;
@@ -178,22 +178,49 @@ public class Spotlight extends Screen {
     }
     *///?}
 
-    // "+2 →" beside the focused row, outside the list so it isn't clipped
+    // popover beside the focused stored row: "9m · x23", then "+3 others →" to open the list
     private void renderMoreContainers(GuiGraphics context, int mouseX, int mouseY) {
         this.hintBounds = null;
         if (this.drillItem != null) return;
         ResultWidget selected = this.resultListWidget.getSelected();
-        if (selected == null || !selected.isStored() || selected.getVariant() != null) return;
-        List<ContainerMemory.Location> locations = this.stored.get(selected.getItem());
-        if (locations == null || locations.size() < 2) return;
+        if (selected == null || !selected.isStored()) return;
         int rowTop = this.resultListWidget.visibleRowTop(selected);
         if (rowTop == Integer.MIN_VALUE) return;
-        String hint = "+" + (locations.size() - 1) + (this.cursorAtEnd() ? " \u2192" : "");
-        int x = this.resultListWidget.right() + 6;
-        // a bit of padding around the text so it's easy to click
-        this.hintBounds = new int[]{x - 3, rowTop + 2, x + this.font.width(hint) + 3, rowTop + 18};
-        int color = this.isOverHint(mouseX, mouseY) ? 0xFFFFFF55 : 0xFFFFFFFF;
-        context.drawString(this.font, hint, x, rowTop + 6, color, true);
+
+        Component where = selected.getWhereText();
+        List<ContainerMemory.Location> locations = selected.getVariant() == null ? this.stored.get(selected.getItem()) : null;
+        int more = locations == null ? 0 : locations.size() - 1;
+        Component others = more <= 0 ? null : Component.translatable(more == 1 ? "efs.containers.other" : "efs.containers.others", more)
+            .append(" \u2192");
+
+        int pad = 5;
+        int left = this.resultListWidget.right() + 8;
+        int top = rowTop + 3;
+        int width = Math.max(this.font.width(where), others == null ? 0 : this.font.width(others)) + pad * 2;
+        int line = 8 + pad * 2;
+        int bottom = top + line * (others == null ? 1 : 2);
+        int right = left + width;
+        int border = 0xFF505050;
+        int bg = 0xF0101010;
+
+        context.fill(left, top, right, bottom, border);
+        context.fill(left + 1, top + 1, right - 1, bottom - 1, bg);
+        // notch on the first line, pointing back at the container icon
+        int cy = top + line / 2;
+        context.fill(left, cy - 3, left + 1, cy + 4, bg);
+        for (int i = 0; i < 5; i++) {
+            int x = left - 1 - i, half = 4 - i;
+            context.fill(x, cy - half, x + 1, cy + half + 1, border);
+            if (half > 0) context.fill(x, cy - half + 1, x + 1, cy + half, bg);
+        }
+
+        context.drawString(this.font, where, left + pad, top + pad, 0xFFFFFFFF, true);
+        if (others != null) {
+            context.fill(left + 1, top + line, right - 1, top + line + 1, border);
+            this.hintBounds = new int[]{left, top + line, right, bottom};
+            int color = this.isOverHint(mouseX, mouseY) ? 0xFFFFFF55 : 0xFFAAAAAA;
+            context.drawString(this.font, others, left + pad, top + line + pad, color, true);
+        }
     }
 
     private boolean isOverHint(double mouseX, double mouseY) {
@@ -290,7 +317,7 @@ public class Spotlight extends Screen {
         Predicate<Item> isCarried = this.carried == null ? item -> true : this.carried::containsKey;
         List<ResultWidget> results = new ArrayList<>();
         LocalPlayer player = Minecraft.getInstance().player;
-        // survival also finds items in remembered containers (#3)
+        // survival also finds items in remembered containers
         this.findStored(player);
         if (query.isEmpty()) {
             // survival: history (carried or stored) first, then everything else carried
@@ -376,14 +403,21 @@ public class Spotlight extends Screen {
 
     // second line: "Has Unbreaking III" only when that's what was searched,
     // else the real name of a renamed item or the usual extra info; null for none
+    // "Has Mending", or "Has Mending +2" when there are more
+    private static Component hasEnchantment(String enchantment, int total) {
+        return total > 1
+            ? Component.translatable("efs.hasEnchantment.more", enchantment, total - 1)
+            : Component.translatable("efs.hasEnchantment", enchantment);
+    }
+
     private Component variantInfo(Item item, String customName, List<String> enchantments) {
         for (String enchantment : enchantments) {
             String lower = enchantment.toLowerCase(Locale.ROOT);
-            if (this.queryTerms.stream().anyMatch(lower::contains)) return Component.translatable("efs.hasEnchantment", enchantment);
+            if (this.queryTerms.stream().anyMatch(lower::contains)) return hasEnchantment(enchantment, enchantments.size());
         }
         // a book is nothing but its enchantments, always say which
         if (item == Items.ENCHANTED_BOOK && !enchantments.isEmpty()) {
-            return Component.translatable("efs.hasEnchantment", String.join(", ", enchantments));
+            return hasEnchantment(enchantments.get(0), enchantments.size());
         }
         if (customName != null) return Component.translatable(item.getDescriptionId());
         String descKey = StackInfo.descriptionKey(item);
@@ -522,9 +556,10 @@ public class Spotlight extends Screen {
         return this.openContainers(false);
     }
 
-    // the mouse doesn't care where the text cursor is
+    // only typing in the search box needs the cursor at the end, the mouse and the list don't
     public boolean openContainers(boolean fromMouse) {
-        if (this.drillItem != null || (!fromMouse && !this.cursorAtEnd())) return false;
+        if (this.drillItem != null) return false;
+        if (!fromMouse && this.getFocused() == this.searchboxWidget && !this.cursorAtEnd()) return false;
         ResultWidget selected = this.resultListWidget.getSelected();
         if (selected == null || !selected.isStored() || selected.getVariant() != null) return false;
         this.drillItem = selected.getItem();

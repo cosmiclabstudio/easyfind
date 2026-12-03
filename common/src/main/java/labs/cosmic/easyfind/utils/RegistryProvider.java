@@ -51,7 +51,7 @@ public class RegistryProvider {
     }
 
     public static String namespace(Item item) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*return item.builtInRegistryHolder().key().identifier().getNamespace();
         *///?} else {
         return item.builtInRegistryHolder().key().location().getNamespace();
@@ -59,7 +59,7 @@ public class RegistryProvider {
     }
 
     public static String path(Item item) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*return item.builtInRegistryHolder().key().identifier().getPath();
         *///?} else {
         return item.builtInRegistryHolder().key().location().getPath();
@@ -67,7 +67,7 @@ public class RegistryProvider {
     }
 
     public static String blockId(Block block) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*return block.builtInRegistryHolder().key().identifier().toString();
         *///?} else {
         return block.builtInRegistryHolder().key().location().toString();

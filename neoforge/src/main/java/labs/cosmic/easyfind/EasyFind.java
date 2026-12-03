@@ -12,7 +12,7 @@ public class EasyFind {
         EasyFindCommon.init();
 
         // client-only code lives in EasyFindClient
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*Dist dist = FMLEnvironment.getDist();
         *///?} else {
         Dist dist = FMLEnvironment.dist;
