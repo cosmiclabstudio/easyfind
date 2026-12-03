@@ -13,6 +13,7 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 *///?} else {
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
 //?}
 
 import java.util.ArrayList;
@@ -49,12 +50,31 @@ public final class StackInfo {
         return names;
     }
 
+    // "Potion of Healing", "Arrow of Slowness", "Steve's Head": a name that comes from the stack's contents, null if plain
+    public static String specialName(ItemStack stack) {
+        if (customName(stack) != null) return null;
+        String name = stack.getHoverName().getString();
+        String plain = Language.getInstance().getOrDefault(stack.getItem().getDescriptionId());
+        return name.equals(plain) ? null : name;
+    }
+
     // tells stacks of the same item apart, null for a plain stack
     public static String variantKey(ItemStack stack) {
         String name = customName(stack);
+        String special = specialName(stack);
         List<String> enchantments = enchantments(stack);
-        if (name == null && enchantments.isEmpty()) return null;
-        return (name == null ? "" : name) + "|" + String.join(",", enchantments);
+        if (name == null && special == null && enchantments.isEmpty()) return null;
+        return (name == null ? "" : name) + "|" + (special == null ? "" : special) + "|" + String.join(",", enchantments);
+    }
+
+    // a plain display stack drawn with the enchantment glint
+    public static ItemStack withGlint(ItemStack stack) {
+        //? if >=1.21.1 {
+        /*stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        *///?} else {
+        stack.enchant(Enchantments.UNBREAKING, 1); // display copy only, never given
+        //?}
+        return stack;
     }
 
     // lang key for the second line: item.x.desc, or the jukebox song for discs since 1.21

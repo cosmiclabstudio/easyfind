@@ -71,7 +71,7 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
         this.count = count > 0 ? String.valueOf(count) : null;
     }
 
-    private ResultWidget(ItemStack icon, Component text, Component meta, Item item, int count) {
+    private ResultWidget(ItemStack icon, Component text, Component meta, Item item, int count, ItemStack whereIcon, Component whereText) {
         this.font = Minecraft.getInstance().font;
         this.item = item;
         this.itemStack = icon;
@@ -80,9 +80,9 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
         this.showMeta = meta != null;
         this.settings = false;
         this.count = count > 0 ? String.valueOf(count) : null;
-        this.stored = false;
-        this.whereIcon = null;
-        this.whereText = null;
+        this.stored = whereText != null;
+        this.whereIcon = whereIcon;
+        this.whereText = whereText;
         this.location = null;
     }
 
@@ -122,16 +122,35 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
     }
 
     // a renamed/enchanted stack: drawn from the real stack so the glint shows, custom name in italics
-    public static ResultWidget variant(ItemStack display, Item item, String customName, Component info, int count, String variant) {
+    public static ResultWidget variant(ItemStack display, Item item, String customName, String specialName, Component info, int count, String variant) {
+        ResultWidget widget = new ResultWidget(display, variantTitle(display, item, customName, specialName), gray(info), item, count, null, null);
+        widget.variant = variant;
+        return widget;
+    }
+
+    // same, but sitting in a container: container icon on the right like other stored rows
+    public static ResultWidget storedVariant(ItemStack display, Item item, String customName, String specialName, Component info, ItemStack whereIcon, Component whereText, String variant) {
+        ResultWidget widget = new ResultWidget(display, variantTitle(display, item, customName, specialName), gray(info), item, 0, whereIcon, whereText);
+        widget.variant = variant;
+        return widget;
+    }
+
+    // custom name in italics, else "Potion of Healing", else the item name
+    private static Component variantTitle(ItemStack display, Item item, String customName, String specialName) {
         ChatFormatting color = EasyConfig.coloredRarity ?
             /*? =1.20.1 {*/ display.getRarity().color /*?} >=1.21.1 {*/ /*display.getRarity().color() *//*?}*/
             : ChatFormatting.WHITE;
-        Component title = customName != null
-            ? Component.literal(customName).withStyle(color, ChatFormatting.ITALIC)
-            : Component.translatable(item.getDescriptionId()).withStyle(color);
-        ResultWidget widget = new ResultWidget(display, title, info == null ? null : info.copy().withStyle(ChatFormatting.GRAY), item, count);
-        widget.variant = variant;
-        return widget;
+        if (customName != null) return Component.literal(customName).withStyle(color, ChatFormatting.ITALIC);
+        if (specialName != null) return Component.literal(specialName).withStyle(color);
+        return Component.translatable(item.getDescriptionId()).withStyle(color);
+    }
+
+    private static Component gray(Component info) {
+        return info == null ? null : info.copy().withStyle(ChatFormatting.GRAY);
+    }
+
+    public String getVariant() {
+        return this.variant;
     }
 
     // shows the count as the amount being given
@@ -143,6 +162,7 @@ public class ResultWidget extends ObjectSelectionList.Entry<ResultWidget> {
     public void activate(Spotlight spotlight) {
         if (this.location != null) spotlight.locate(this.location);
         else if (this.settings) spotlight.openSettings();
+        else if (this.stored && this.variant != null) spotlight.locate(this.item, this.variant);
         else if (this.stored) spotlight.locate(this.item);
         else spotlight.giveItem(this.item, this.variant);
     }

@@ -19,24 +19,23 @@ final class TerminalReader {
         return menu.getClass().getName().startsWith("com.tom.storagemod.") && field(menu.getClass(), "itemList") != null;
     }
 
-    // item id -> amount, null when it can't be read (or the list hasn't arrived yet)
-    static Map<String, Integer> read(AbstractContainerMenu menu) {
+    // null when it can't be read (or the list hasn't arrived yet)
+    static ContainerMemory.Contents read(AbstractContainerMenu menu) {
         Field field = field(menu.getClass(), "itemList");
         if (field == null) return null;
         try {
             Object value = field.get(menu);
             if (!(value instanceof List<?> list) || list.isEmpty()) return null;
-            Map<String, Integer> items = new HashMap<>();
+            ContainerMemory.Contents contents = new ContainerMemory.Contents();
             for (Object entry : list) {
                 Method getStack = entry.getClass().getMethod("getStack");
                 Method getQuantity = entry.getClass().getMethod("getQuantity");
                 ItemStack stack = (ItemStack) getStack.invoke(entry);
                 long quantity = ((Number) getQuantity.invoke(entry)).longValue();
                 if (stack == null || stack.isEmpty() || quantity <= 0) continue;
-                int amount = (int) Math.min(quantity, Integer.MAX_VALUE);
-                items.merge(RegistryProvider.id(stack.getItem()), amount, (a, b) -> (int) Math.min((long) a + b, Integer.MAX_VALUE));
+                contents.add(stack, quantity);
             }
-            return items;
+            return contents;
         } catch (ReflectiveOperationException | RuntimeException e) {
             Constants.LOG.debug("Couldn't read storage terminal {}", menu.getClass().getName(), e);
             return null;

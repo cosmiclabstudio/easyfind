@@ -34,6 +34,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -49,6 +50,8 @@ import java.util.Locale;
 
 public class Spotlight extends Screen {
     final int inputHeight = 16;
+    private static final String STORED = "s\n"; // marks a stored variant in search hits
+    private static final int MAX_ROWS = 50;
     private final ItemHistory itemHistory;
     private final SearchHandler searchManager;
     private SearchboxWidget searchboxWidget;
@@ -57,11 +60,12 @@ public class Spotlight extends Screen {
     private ResultWidget lastClickEntry;
     private Map<Item, Integer> carried;
     // renamed/enchanted stacks carried: item -> variant key -> stack
-    private record StackVariant(ItemStack display, String customName, List<String> enchantments, int count) {}
+    private record StackVariant(ItemStack display, String customName, String specialName, List<String> enchantments, int count) {}
     private Map<Item, Map<String, StackVariant>> variants = Map.of();
     private Map<Item, Map<String, Integer>> variantCounts = Map.of(); // ItemStack has no equals, compare this instead
     private List<String> queryTerms = List.of();
     private Map<Item, List<ContainerMemory.Location>> stored = Map.of();
+    private Map<Item, Map<String, ContainerMemory.VariantLocations>> storedVariants = Map.of(); // renamed/enchanted stacks in containers
     private int amount; // creative: "stone x32" gives 32, 0 means one
     private Item drillItem; // showing every container that holds this item
     private int[] hintBounds; // "+2 →" click area, null when hidden
@@ -179,7 +183,7 @@ public class Spotlight extends Screen {
         this.hintBounds = null;
         if (this.drillItem != null) return;
         ResultWidget selected = this.resultListWidget.getSelected();
-        if (selected == null || !selected.isStored()) return;
+        if (selected == null || !selected.isStored() || selected.getVariant() != null) return;
         List<ContainerMemory.Location> locations = this.stored.get(selected.getItem());
         if (locations == null || locations.size() < 2) return;
         int rowTop = this.resultListWidget.visibleRowTop(selected);
@@ -261,11 +265,11 @@ public class Spotlight extends Screen {
             Map<String, StackVariant> byKey = items.computeIfAbsent(stack.getItem(), k -> new LinkedHashMap<>());
             StackVariant known = byKey.get(key);
             if (known != null) {
-                byKey.put(key, new StackVariant(known.display(), known.customName(), known.enchantments(), known.count() + stack.getCount()));
+                byKey.put(key, new StackVariant(known.display(), known.customName(), known.specialName(), known.enchantments(), known.count() + stack.getCount()));
             } else {
                 ItemStack display = stack.copy();
                 display.setCount(1);
-                byKey.put(key, new StackVariant(display, StackInfo.customName(stack), StackInfo.enchantments(stack), stack.getCount()));
+                byKey.put(key, new StackVariant(display, StackInfo.customName(stack), StackInfo.specialName(stack), StackInfo.enchantments(stack), stack.getCount()));
             }
         }
         return items;
@@ -287,34 +291,44 @@ public class Spotlight extends Screen {
         List<ResultWidget> results = new ArrayList<>();
         LocalPlayer player = Minecraft.getInstance().player;
         // survival also finds items in remembered containers (#3)
-        this.stored = this.carried == null || player == null ? Map.of() : ContainerMemory.find(player.level(), player.position());
+        this.findStored(player);
         if (query.isEmpty()) {
             // survival: history (carried or stored) first, then everything else carried
             Set<Item> items = new LinkedHashSet<>();
-            if (EasyConfig.saveHistory) this.itemHistory.getItemHistory().stream().filter(isCarried.or(this.stored::containsKey)).forEach(items::add);
+            if (EasyConfig.saveHistory) this.itemHistory.getItemHistory().stream().filter(isCarried.or(this.stored::containsKey).or(this.storedVariants::containsKey)).forEach(items::add);
             if (this.carried != null) items.addAll(this.carried.keySet());
             items.forEach(item -> addItemRows(results, item, new HashSet<>()));
         } else {
             if (matchesSettings(query)) results.add(ResultWidget.settings());
             this.amount = this.carried == null ? QueryParser.amount(query) : 0;
             String text = this.amount > 0 ? QueryParser.withoutAmount(query) : query;
-            Predicate<Item> allowed = isCarried.or(this.stored::containsKey);
+            Predicate<Item> allowed = isCarried.or(this.stored::containsKey).or(this.storedVariants::containsKey);
             this.queryTerms = QueryParser.tokens(text.toLowerCase(Locale.ROOT)).stream().map(QueryParser.Token::text).filter(word -> word.length() >= 3).toList();
             List<SearchHandler.Variant> searchable = new ArrayList<>();
             this.variants.forEach((item, byKey) -> byKey.forEach((key, v) -> {
                 String itemName = Language.getInstance().getOrDefault(item.getDescriptionId());
-                String name = v.customName() != null ? v.customName() : itemName;
+                String name = v.customName() != null ? v.customName() : v.specialName() != null ? v.specialName() : itemName;
                 searchable.add(new SearchHandler.Variant(key, item, name, name + " " + String.join(" ", v.enchantments())));
+            }));
+            // stored ones the player doesn't also carry
+            this.storedVariants.forEach((item, byKey) -> byKey.forEach((key, v) -> {
+                if (this.variants.getOrDefault(item, Map.of()).containsKey(key)) return;
+                String itemName = Language.getInstance().getOrDefault(item.getDescriptionId());
+                String name = v.customName() != null ? v.customName() : v.specialName() != null ? v.specialName() : itemName;
+                searchable.add(new SearchHandler.Variant(STORED + key, item, name, name + " " + itemName + " " + String.join(" ", v.enchantments())));
             }));
             Set<String> added = new HashSet<>();
             for (SearchHandler.Hit hit : searchManager.search(text, allowed, searchable)) {
-                if (hit.variant() != null) addVariant(results, hit.item(), hit.variant(), added);
+                if (hit.variant() != null && hit.variant().startsWith(STORED)) addStoredVariant(results, hit.item(), hit.variant().substring(STORED.length()), added);
+                else if (hit.variant() != null) addVariant(results, hit.item(), hit.variant(), added);
                 else addItemRows(results, hit.item(), added);
             }
         }
 
-        resultListWidget.setResults(results);
-        resultListWidget.setSelected(results.isEmpty() ? null : results.get(0));
+        // variants can expand one hit into many rows
+        List<ResultWidget> shown = results.size() > MAX_ROWS ? new ArrayList<>(results.subList(0, MAX_ROWS)) : results;
+        resultListWidget.setResults(shown);
+        resultListWidget.setSelected(shown.isEmpty() ? null : shown.get(0));
         resultListWidget.setScrollAmount(0);
     }
 
@@ -325,22 +339,53 @@ public class Spotlight extends Screen {
         boolean plain = this.carried == null || !this.carried.containsKey(item) || this.carried.get(item) > special;
         if (plain && added.add(RegistryProvider.id(item))) addToResult(results, item);
         for (String key : byKey.keySet()) addVariant(results, item, key, added);
+        if (this.carried == null) return;
+        for (String key : this.storedVariants.getOrDefault(item, Map.of()).keySet()) {
+            if (!byKey.containsKey(key)) addStoredVariant(results, item, key, added);
+        }
+    }
+
+    // a renamed/enchanted stack sitting in a container: its own row, pointing at the best one
+    private void addStoredVariant(List<ResultWidget> results, Item item, String key, Set<String> added) {
+        ContainerMemory.VariantLocations v = this.storedVariants.getOrDefault(item, Map.of()).get(key);
+        if (v == null || v.locations().isEmpty() || !added.add(RegistryProvider.id(item) + "\0s" + key)) return;
+        ContainerMemory.Location best = v.locations().get(0);
+        ItemStack display = new ItemStack(item);
+        if (!v.enchantments().isEmpty()) StackInfo.withGlint(display);
+        ItemStack icon = best.icon() != null ? new ItemStack(best.icon()) : null;
+        results.add(ResultWidget.storedVariant(display, item, v.customName(), v.specialName(), variantInfo(item, v.customName(), v.enchantments()),
+            icon, whereText(best), key));
+    }
+
+    private void findStored(LocalPlayer player) {
+        if (this.carried == null || player == null) {
+            this.stored = Map.of();
+            this.storedVariants = Map.of();
+            return;
+        }
+        ContainerMemory.Found found = ContainerMemory.find(player.level(), player.position());
+        this.stored = found.items();
+        this.storedVariants = found.variants();
     }
 
     private void addVariant(List<ResultWidget> results, Item item, String key, Set<String> added) {
         StackVariant v = this.variants.getOrDefault(item, Map.of()).get(key);
         if (v == null || !added.add(RegistryProvider.id(item) + "\0" + key)) return;
-        results.add(ResultWidget.variant(v.display(), item, v.customName(), variantInfo(item, v), v.count(), key));
+        results.add(ResultWidget.variant(v.display(), item, v.customName(), v.specialName(), variantInfo(item, v.customName(), v.enchantments()), v.count(), key));
     }
 
     // second line: "Has Unbreaking III" only when that's what was searched,
     // else the real name of a renamed item or the usual extra info; null for none
-    private Component variantInfo(Item item, StackVariant v) {
-        for (String enchantment : v.enchantments()) {
+    private Component variantInfo(Item item, String customName, List<String> enchantments) {
+        for (String enchantment : enchantments) {
             String lower = enchantment.toLowerCase(Locale.ROOT);
             if (this.queryTerms.stream().anyMatch(lower::contains)) return Component.translatable("efs.hasEnchantment", enchantment);
         }
-        if (v.customName() != null) return Component.translatable(item.getDescriptionId());
+        // a book is nothing but its enchantments, always say which
+        if (item == Items.ENCHANTED_BOOK && !enchantments.isEmpty()) {
+            return Component.translatable("efs.hasEnchantment", String.join(", ", enchantments));
+        }
+        if (customName != null) return Component.translatable(item.getDescriptionId());
         String descKey = StackInfo.descriptionKey(item);
         return descKey != null && EasyConfig.showDescription ? Component.translatable(descKey) : null;
     }
@@ -481,7 +526,7 @@ public class Spotlight extends Screen {
     public boolean openContainers(boolean fromMouse) {
         if (this.drillItem != null || (!fromMouse && !this.cursorAtEnd())) return false;
         ResultWidget selected = this.resultListWidget.getSelected();
-        if (selected == null || !selected.isStored()) return false;
+        if (selected == null || !selected.isStored() || selected.getVariant() != null) return false;
         this.drillItem = selected.getItem();
         this.searchboxWidget.setEditable(false);
         this.showContainers();
@@ -495,7 +540,7 @@ public class Spotlight extends Screen {
         this.prevQuery = null;
         this.updateResults();
         for (ResultWidget row : this.resultListWidget.children()) {
-            if (row.isStored() && row.getItem() == item) {
+            if (row.isStored() && row.getVariant() == null && row.getItem() == item) {
                 this.resultListWidget.setSelected(row);
                 break;
             }
@@ -505,7 +550,7 @@ public class Spotlight extends Screen {
     // inventory changed while the list is open
     private void refreshContainers() {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player != null) this.stored = ContainerMemory.find(player.level(), player.position());
+        this.findStored(player);
         if (bestLocation(this.drillItem) == null) {
             this.closeContainers();
             return;
@@ -533,6 +578,12 @@ public class Spotlight extends Screen {
     public void locate(Item item) {
         ContainerMemory.Location location = bestLocation(item);
         if (location != null) this.locate(item, location);
+    }
+
+    // a renamed/enchanted stack in a container
+    public void locate(Item item, String variant) {
+        ContainerMemory.VariantLocations v = this.storedVariants.getOrDefault(item, Map.of()).get(variant);
+        if (v != null && !v.locations().isEmpty()) this.locate(item, v.locations().get(0));
     }
 
     // a row in the container list

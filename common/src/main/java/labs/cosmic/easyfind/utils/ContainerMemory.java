@@ -58,11 +58,55 @@ public class ContainerMemory {
         int opens;
         double heat; // opens, halved every 3 days
         long lastOpened;
-        Map<String, Integer> items = new HashMap<>();
+        Map<String, Integer> items = new HashMap<>(); // every stack, variants included
+        Map<String, StoredVariant> variants = new HashMap<>(); // renamed/enchanted stacks, by item id + variant key
         Set<String> deposited = new HashSet<>(); // items the player put in here
     }
 
+    private static class StoredVariant {
+        String item;
+        String variant; // StackInfo.variantKey
+        String name; // custom name, null if not renamed
+        String special; // "Potion of Healing" and the like, see StackInfo.specialName
+        List<String> enchantments = new ArrayList<>();
+        int count;
+    }
+
+    // what one container holds, filled from slots or a storage terminal
+    static final class Contents {
+        final Map<String, Integer> items = new HashMap<>();
+        final Map<String, StoredVariant> variants = new HashMap<>();
+
+        void add(ItemStack stack, long amount) {
+            int count = (int) Math.min(amount, Integer.MAX_VALUE);
+            String id = RegistryProvider.id(stack.getItem());
+            items.merge(id, count, ContainerMemory::addCapped);
+            String variant = StackInfo.variantKey(stack);
+            if (variant == null) return;
+            StoredVariant known = variants.computeIfAbsent(id + "\n" + variant, k -> {
+                StoredVariant v = new StoredVariant();
+                v.item = id;
+                v.variant = variant;
+                v.name = StackInfo.customName(stack);
+                v.special = StackInfo.specialName(stack);
+                v.enchantments = StackInfo.enchantments(stack);
+                return v;
+            });
+            known.count = addCapped(known.count, count);
+        }
+    }
+
+    private static int addCapped(int a, int b) {
+        return (int) Math.min((long) a + b, Integer.MAX_VALUE);
+    }
+
     public record Location(String key, BlockPos pos, BlockPos other, Component name, Item icon, int count, double distance, double score) {}
+
+    // a renamed/enchanted stack and every container holding it, best first
+    public record VariantLocations(String customName, String specialName, List<String> enchantments, List<Location> locations) {}
+
+    // plain items (variants left out of the counts), and variants per item
+    public record Found(Map<Item, List<Location>> items, Map<Item, Map<String, VariantLocations>> variants) {}
 
     // watches container screens opening and closing
     public static void tick(Minecraft minecraft) {
@@ -89,19 +133,19 @@ public class ContainerMemory {
         BlockState state = level.getBlockState(pos);
 
         // storage terminals list the whole network without slots
-        Map<String, Integer> items;
+        Contents contents;
         if (TerminalReader.isTerminal(menu)) {
             // wireless terminals open from the hand, only trust the terminal block we're looking at
             if (!RegistryProvider.blockId(state.getBlock()).startsWith("toms_storage:") || isIgnored(state)) return;
-            items = TerminalReader.read(menu);
-            if (items == null) return;
+            contents = TerminalReader.read(menu);
+            if (contents == null) return;
         } else {
             int slots = 0;
             for (Slot slot : menu.slots) {
                 if (slot.container != inventory) slots++;
             }
             if (!shouldRemember(state, slots)) return;
-            items = slotContents(menu, inventory);
+            contents = slotContents(menu, inventory);
         }
 
         // key double chests by one half so both sides share an entry
@@ -115,6 +159,7 @@ public class ContainerMemory {
             }
         }
 
+        Map<String, Integer> items = contents.items;
         current();
         String dim = dimension(level);
         String key = key(dim, main);
@@ -132,6 +177,7 @@ public class ContainerMemory {
         stored.z = main.getZ();
         if (other != null) stored.other = new int[]{other.getX(), other.getY(), other.getZ()};
         stored.items = items;
+        stored.variants = contents.variants;
         Stored previous = containers.get(key);
         long now = System.currentTimeMillis();
         stored.opens = (previous == null ? 0 : previous.opens) + 1;
@@ -148,11 +194,13 @@ public class ContainerMemory {
     }
 
     // remembered containers per item in this dimension, best first; forgets broken ones
-    public static Map<Item, List<Location>> find(Level level, Vec3 from) {
+    public static Found find(Level level, Vec3 from) {
         current();
         String dim = dimension(level);
         long now = System.currentTimeMillis();
         Map<Item, List<Location>> found = new HashMap<>();
+        Map<Item, Map<String, List<Location>>> variantLocations = new HashMap<>();
+        Map<String, StoredVariant> variantInfo = new HashMap<>();
         List<String> gone = new ArrayList<>();
         for (Map.Entry<String, Stored> entry : containers.entrySet()) {
             Stored stored = entry.getValue();
@@ -171,12 +219,25 @@ public class ContainerMemory {
             BlockPos other = stored.other == null ? null : new BlockPos(stored.other[0], stored.other[1], stored.other[2]);
             double heat = heat(stored, now);
             int total = stored.items.values().stream().mapToInt(Integer::intValue).sum();
+            Component name = Component.translatable(stored.name);
+            // plain count = all stacks minus the renamed/enchanted ones
+            Map<String, Integer> special = new HashMap<>();
+            for (StoredVariant v : stored.variants.values()) special.merge(v.item, v.count, ContainerMemory::addCapped);
             for (Map.Entry<String, Integer> item : stored.items.entrySet()) {
                 Item resolved = RegistryProvider.byId(item.getKey());
-                if (resolved == null) continue;
-                double score = score(stored, item.getKey(), item.getValue(), total, heat, distance);
+                int plain = item.getValue() - special.getOrDefault(item.getKey(), 0);
+                if (resolved == null || plain <= 0) continue;
+                double score = score(stored, item.getKey(), plain, total, heat, distance);
                 found.computeIfAbsent(resolved, k -> new ArrayList<>())
-                    .add(new Location(entry.getKey(), pos, other, Component.translatable(stored.name), icon, item.getValue(), distance, score));
+                    .add(new Location(entry.getKey(), pos, other, name, icon, plain, distance, score));
+            }
+            for (StoredVariant v : stored.variants.values()) {
+                Item resolved = RegistryProvider.byId(v.item);
+                if (resolved == null) continue;
+                double score = score(stored, v.item, v.count, total, heat, distance);
+                variantLocations.computeIfAbsent(resolved, k -> new HashMap<>()).computeIfAbsent(v.variant, k -> new ArrayList<>())
+                    .add(new Location(entry.getKey(), pos, other, name, icon, v.count, distance, score));
+                variantInfo.putIfAbsent(v.item + "\n" + v.variant, v);
             }
         }
         if (!gone.isEmpty()) {
@@ -185,7 +246,13 @@ public class ContainerMemory {
         }
         Comparator<Location> best = Comparator.comparingDouble(Location::score).reversed();
         found.values().forEach(list -> list.sort(best));
-        return found;
+        Map<Item, Map<String, VariantLocations>> variants = new HashMap<>();
+        variantLocations.forEach((item, byVariant) -> byVariant.forEach((variant, locations) -> {
+            locations.sort(best);
+            StoredVariant v = variantInfo.get(RegistryProvider.id(item) + "\n" + variant);
+            variants.computeIfAbsent(item, k -> new HashMap<>()).put(variant, new VariantLocations(v.name, v.special, v.enchantments, locations));
+        }));
+        return new Found(found, variants);
     }
 
     // used a lot lately, holds a lot of it, mostly holds it, put there by the player; closer is better
@@ -204,14 +271,14 @@ public class ContainerMemory {
         return heat * Math.pow(0.5, (now - stored.lastOpened) / HALF_LIFE_MS);
     }
 
-    private static Map<String, Integer> slotContents(AbstractContainerMenu menu, Inventory inventory) {
-        Map<String, Integer> items = new HashMap<>();
+    private static Contents slotContents(AbstractContainerMenu menu, Inventory inventory) {
+        Contents contents = new Contents();
         for (Slot slot : menu.slots) {
             if (slot.container == inventory) continue;
             ItemStack stack = slot.getItem();
-            if (!stack.isEmpty()) items.merge(RegistryProvider.id(stack.getItem()), stack.getCount(), Integer::sum);
+            if (!stack.isEmpty()) contents.add(stack, stack.getCount());
         }
-        return items;
+        return contents;
     }
 
     // listed, tagged easyfind:containers, or auto-detected; the ignore list always wins
@@ -279,6 +346,9 @@ public class ContainerMemory {
             data.values().removeIf(stored -> stored == null || stored.dim == null || stored.block == null || stored.items == null);
             for (Stored stored : data.values()) {
                 if (stored.deposited == null) stored.deposited = new HashSet<>();
+                if (stored.variants == null) stored.variants = new HashMap<>();
+                stored.variants.values().removeIf(v -> v == null || v.item == null || v.variant == null);
+                stored.variants.values().forEach(v -> { if (v.enchantments == null) v.enchantments = new ArrayList<>(); });
             }
             return data;
         } catch (IOException | JsonParseException e) {
